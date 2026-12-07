@@ -31,7 +31,9 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
   const { config } = useStore();
 
   const isActive = (href: string) =>
-    href === '/admin' ? pathname === '/admin' || pathname.startsWith('/admin/pedidos') : pathname.startsWith(href);
+    href === '/admin'
+      ? pathname === '/admin' || Boolean(pathname?.startsWith('/admin/pedidos'))
+      : Boolean(pathname?.startsWith(href));
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-white border-r border-zinc-200">

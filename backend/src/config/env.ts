@@ -5,7 +5,7 @@ import { z } from 'zod';
 dotenv.config();
 
 const envSchema = z.object({
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   JWT_SECRET: z.string().min(32).optional(),
@@ -13,7 +13,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
   SETUP_SECRET: z.string().min(16).optional(),
-  BACKEND_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
+  BACKEND_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
   FRONTEND_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
   CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
   CLOUDINARY_API_KEY: z.string().min(1).optional(),

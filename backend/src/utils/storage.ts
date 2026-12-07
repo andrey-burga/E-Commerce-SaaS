@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import multer from 'multer';
 import { env } from '../config/env';
@@ -54,11 +55,29 @@ export function validateImageMagicBytes(buffer: Buffer): void {
   }
 }
 
-function ensureCloudinaryConfigured(): void {
-  if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
-    throw new AppError(503, 'Almacenamiento Cloudinary no configurado', 'STORAGE_NOT_CONFIGURED');
-  }
+const inMemoryFiles = new Map<string, { buffer: Buffer; mimeType: string; format: string }>();
 
+export function getInMemoryUploadedFile(
+  id: string
+): { buffer: Buffer; mimeType: string; format: string } | null {
+  return inMemoryFiles.get(id) ?? null;
+}
+
+function detectImageFormat(buffer: Buffer): { mimeType: string; format: string } {
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { mimeType: 'image/jpeg', format: 'jpg' };
+  }
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
+    return { mimeType: 'image/png', format: 'png' };
+  }
+  return { mimeType: 'image/webp', format: 'webp' };
+}
+
+function hasCloudinaryConfig(): boolean {
+  return Boolean(env.cloudinaryCloudName && env.cloudinaryApiKey && env.cloudinaryApiSecret);
+}
+
+function ensureCloudinaryConfigured(): void {
   cloudinary.config({
     cloud_name: env.cloudinaryCloudName,
     api_key: env.cloudinaryApiKey,
@@ -69,9 +88,26 @@ function ensureCloudinaryConfigured(): void {
 
 export async function uploadImageToCloudinary(
   buffer: Buffer,
-  folder: string
+  folder: string,
+  publicOrigin?: string
 ): Promise<UploadedImageResult> {
   validateImageMagicBytes(buffer);
+
+  if (!hasCloudinaryConfig()) {
+    const id = crypto.randomUUID();
+    const { mimeType, format } = detectImageFormat(buffer);
+    inMemoryFiles.set(id, { buffer, mimeType, format });
+    const base = (publicOrigin || env.backendPublicUrl).replace(/\/+$/, '');
+    return {
+      url: `${base}/api/upload/files/${id}`,
+      publicId: id,
+      width: 800,
+      height: 600,
+      bytes: buffer.length,
+      format,
+    };
+  }
+
   ensureCloudinaryConfigured();
 
   return new Promise((resolve, reject) => {
