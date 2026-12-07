@@ -1,0 +1,6 @@
+{
+  "name": "E-Commerce SaaS Backend",
+  "description": "Plataforma E-Commerce SaaS multi-rol con Express, TypeScript, Prisma y PostgreSQL Neon.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

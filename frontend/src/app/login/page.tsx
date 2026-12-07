@@ -1,0 +1,111 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import { useStore } from '@/context/StoreContext';
+import { sanitizeHttpUrl } from '@/lib/api';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { login } = useAuth();
+  const { config } = useStore();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const logoUrl = sanitizeHttpUrl(config.logoUrl);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const user = await login(email, password);
+      if (user.role === 'ADMIN' || user.role === 'SUPERADMIN') {
+        router.push('/admin');
+      } else {
+        router.push('/');
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#FAFAF9] px-4 py-12">
+      <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-8 space-y-6">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2.5">
+            {logoUrl && (
+              <img
+                src={logoUrl}
+                alt={config.storeName}
+                referrerPolicy="no-referrer"
+                className="h-7 w-7 rounded object-contain"
+              />
+            )}
+            <span className="font-display text-lg font-bold text-primary">{config.storeName}</span>
+          </div>
+          <h1 className="font-display text-2xl font-bold text-zinc-900">
+            Acceso administrativo
+          </h1>
+          <p className="text-sm text-zinc-500">
+            Ingresa tus credenciales para gestionar pedidos, catálogo y envíos.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-zinc-700">Correo electrónico</label>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 w-full rounded-md border border-zinc-200 px-3 py-2 text-sm focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-zinc-700">Contraseña</label>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1 w-full rounded-md border border-zinc-200 px-3 py-2 text-sm focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          {error && (
+            <p className="rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+          >
+            {submitting ? 'Verificando...' : 'Iniciar sesión'}
+          </button>
+        </form>
+
+        <div className="border-t border-zinc-100 pt-4 text-center">
+          <Link href="/" className="text-xs font-medium text-zinc-500 hover:text-primary">
+            Volver a la tienda pública
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
