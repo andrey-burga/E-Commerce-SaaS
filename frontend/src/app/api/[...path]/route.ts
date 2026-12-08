@@ -1,8 +1,13 @@
+import fs from 'fs';
 import http from 'http';
+import path from 'path';
+import { pathToFileURL } from 'url';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+type ExpressHandler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -20,10 +25,48 @@ declare global {
   var __expressInternalServerPromise: Promise<number> | undefined;
 }
 
+function isDecoupledProduction(): boolean {
+  if (process.env.VERCEL === '1') {
+    return true;
+  }
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL ?? '').trim();
+  if (!apiUrl) {
+    return false;
+  }
+  return !apiUrl.includes('localhost') && !apiUrl.includes('127.0.0.1');
+}
+
+async function loadRuntimeBackendApp(): Promise<ExpressHandler> {
+  const candidates = [
+    path.resolve(process.cwd(), '..', 'backend', 'dist', 'app.js'),
+    path.resolve(process.cwd(), 'backend', 'dist', 'app.js'),
+  ];
+  const entryPath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!entryPath) {
+    throw new Error(
+      'No se encontró backend/dist/app.js para el puente local. Ejecuta "npm run build --workspace=backend" o configura NEXT_PUBLIC_API_URL.'
+    );
+  }
+
+  const runtimeImport = new Function(
+    'specifier',
+    'return import(specifier);'
+  ) as (specifier: string) => Promise<{
+    app?: ExpressHandler;
+    default?: { app?: ExpressHandler };
+  }>;
+  const loaded = await runtimeImport(pathToFileURL(entryPath).href);
+  const app = loaded?.app ?? loaded?.default?.app;
+  if (typeof app !== 'function') {
+    throw new Error('El módulo backend/dist/app.js no exporta una instancia Express válida.');
+  }
+  return app;
+}
+
 function getInternalExpressPort(): Promise<number> {
   if (!globalThis.__expressInternalServerPromise) {
     globalThis.__expressInternalServerPromise = (async () => {
-      const { app } = await import('ecommerce-saas-backend');
+      const app = await loadRuntimeBackendApp();
       return new Promise<number>((resolve, reject) => {
         const server = http.createServer(app);
         server.on('error', (err) => {
@@ -46,6 +89,20 @@ function getInternalExpressPort(): Promise<number> {
 }
 
 async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
+  if (isDecoupledProduction()) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: 'EXTERNAL_API_CONFIGURED',
+          message:
+            'El puente API local está deshabilitado en este entorno. Las peticiones deben dirigirse directamente a NEXT_PUBLIC_API_URL.',
+        },
+      },
+      { status: 404 }
+    );
+  }
+
   try {
     const port = await getInternalExpressPort();
     const url = new URL(req.url);

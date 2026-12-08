@@ -9,7 +9,6 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "ecommerce-saas-backend": "*",
     "framer-motion": "^15.0.1",
     "lucide-react": "^0.487.0",
     "next": "^15.3.0",
