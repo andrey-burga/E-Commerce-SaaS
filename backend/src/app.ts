@@ -19,10 +19,10 @@ import { ensureSeeded } from './utils/seed';
 const app = express();
 
 declare global {
-  var __startupSeedPromise: Promise<{ seeded: boolean; demoSeeded: boolean }> | undefined;
+  var __startupSeedPromise: Promise<{ seeded: boolean; demoSeeded?: boolean }> | undefined;
 }
 
-export function ensureStartupSeed(): Promise<{ seeded: boolean; demoSeeded: boolean }> {
+export function ensureStartupSeed(): Promise<{ seeded: boolean; demoSeeded?: boolean }> {
   if (!env.databaseUrl || process.env.NEXT_PHASE === 'phase-production-build') {
     return Promise.resolve({ seeded: false, demoSeeded: false });
   }
@@ -31,7 +31,7 @@ export function ensureStartupSeed(): Promise<{ seeded: boolean; demoSeeded: bool
       globalThis.__startupSeedPromise = undefined;
       console.warn('[Startup Seed] Error:', err instanceof Error ? err.message : err);
       return { seeded: false, demoSeeded: false };
-    });
+    }) as Promise<{ seeded: boolean; demoSeeded?: boolean }>;
   }
   return globalThis.__startupSeedPromise;
 }

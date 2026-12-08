@@ -40,15 +40,7 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo(type: 'superadmin' | 'admin') {
-    if (type === 'superadmin') {
-      setEmail('superadmin@saas.com');
-      setPassword('SuperAdmin123!');
-    } else {
-      setEmail('admin@tienda.com');
-      setPassword('Admin12345!');
-    }
-  }
+
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#FAFAF9] px-4 py-12">
@@ -77,32 +69,6 @@ export default function LoginPage() {
           <p className="text-sm text-zinc-500">
             Ingresa al panel Superadmin SaaS o administra tu tienda específica.
           </p>
-        </div>
-
-        {/* Demo credentials helper */}
-        <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-900">
-            <KeyRound className="h-3.5 w-3.5 text-indigo-600" />
-            <span>Accesos rápidos de prueba (Demo):</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('superadmin')}
-              className="flex items-center justify-center gap-1 rounded bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition-colors"
-            >
-              <Shield className="h-3 w-3" />
-              <span>Superadmin</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin')}
-              className="flex items-center justify-center gap-1 rounded bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 transition-colors"
-            >
-              <LayoutDashboard className="h-3 w-3" />
-              <span>Admin Tienda</span>
-            </button>
-          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

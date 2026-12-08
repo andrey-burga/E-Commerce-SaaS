@@ -2,7 +2,6 @@ import { AnnouncementBar } from '@/components/AnnouncementBar';
 import { CartDrawer } from '@/components/CartDrawer';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
-import { FloatingStoreSwitcher } from '@/components/FloatingStoreSwitcher';
 
 export default function StoreLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -15,7 +14,6 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
       <main className="flex-1">{children}</main>
       <Footer />
       <CartDrawer />
-      <FloatingStoreSwitcher />
     </div>
   );
 }
