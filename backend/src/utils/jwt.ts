@@ -7,6 +7,7 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: Role;
+  storeId?: string | null;
 }
 
 export function signAccessToken(payload: JwtPayload): string {
@@ -37,6 +38,7 @@ export function verifyAccessToken(token: string): JwtPayload {
       sub: decoded.sub,
       email: decoded.email,
       role: decoded.role as Role,
+      storeId: typeof (decoded as any).storeId === 'string' ? (decoded as any).storeId : null,
     };
   } catch (error) {
     if (error instanceof AppError) {

@@ -2,7 +2,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
-import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { extractClientIp, recordOrderAuditLog } from '../utils/auditLogger';
@@ -19,22 +19,19 @@ export const createPreferenceSchema = z.object({
 });
 
 export const createMercadoPagoPreference = asyncHandler(
-  async (req: AuthenticatedRequest, res: Response) => {
+  async (req: StoreRequest, res: Response) => {
     const { orderId, orderAccessToken } = req.body as z.infer<typeof createPreferenceSchema>;
     const headerToken = req.headers['x-order-token'];
     const providedToken =
       orderAccessToken ?? (typeof headerToken === 'string' ? headerToken : undefined);
 
-    const [order, storeConfig] = await Promise.all([
-      prisma.order.findUnique({
-        where: { id: orderId },
-        include: { items: { include: { product: { select: { name: true } } } } },
-      }),
-      prisma.storeConfig.findUnique({
-        where: { singletonKey: 'DEFAULT' },
-        select: { activePaymentMethods: true, mercadopagoAccessToken: true },
-      }),
-    ]);
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: { include: { product: { select: { name: true } } } },
+        store: { select: { id: true, activePaymentMethods: true, mercadopagoAccessToken: true } },
+      },
+    });
 
     if (!order) {
       throw new AppError(404, 'Orden no encontrada', 'ORDER_NOT_FOUND');
@@ -51,6 +48,8 @@ export const createMercadoPagoPreference = asyncHandler(
     if (order.paymentStatus === PaymentStatus.APPROVED) {
       throw new AppError(409, 'La orden ya fue pagada', 'ORDER_ALREADY_PAID');
     }
+
+    const storeConfig = order.store;
     if (
       !storeConfig ||
       !storeConfig.activePaymentMethods.includes(PaymentMethod.MERCADOPAGO) ||
@@ -90,20 +89,25 @@ export const handleMercadoPagoWebhook = asyncHandler(async (req: Request, res: R
     return;
   }
 
-  const storeConfig = await prisma.storeConfig.findUnique({
-    where: { singletonKey: 'DEFAULT' },
-    select: { mercadopagoAccessToken: true },
-  });
-  if (!storeConfig?.mercadopagoAccessToken) {
-    throw new AppError(503, 'Credenciales de Mercado Pago no configuradas', 'MP_NOT_CONFIGURED');
-  }
-
-  const paymentData = await fetchMpPaymentById(storeConfig.mercadopagoAccessToken, rawDataId);
-  const orderId = paymentData.externalReference;
-  if (!orderId || !z.string().uuid().safeParse(orderId).success) {
+  // Find order first or check fallback store
+  const tempOrderPayment = await fetchMpPaymentByIdAnyStore(rawDataId);
+  if (!tempOrderPayment?.externalReference) {
     res.status(200).json({ success: true, ignored: true });
     return;
   }
+
+  const orderId = tempOrderPayment.externalReference;
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { store: { select: { mercadopagoAccessToken: true } }, items: { select: { productId: true, quantity: true } } },
+  });
+
+  if (!order || !order.store?.mercadopagoAccessToken) {
+    res.status(200).json({ success: true, ignored: true });
+    return;
+  }
+
+  const paymentData = await fetchMpPaymentById(order.store.mercadopagoAccessToken, rawDataId);
 
   let targetPaymentStatus: PaymentStatus | null = null;
   if (paymentData.status === 'approved') {
@@ -120,12 +124,6 @@ export const handleMercadoPagoWebhook = asyncHandler(async (req: Request, res: R
   const ipAddress = extractClientIp(req);
 
   await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({
-      where: { id: orderId },
-      include: { items: { select: { productId: true, quantity: true } } },
-    });
-    if (!order) return;
-
     if (
       order.paymentStatus === targetPaymentStatus &&
       order.externalPaymentId === paymentData.id
@@ -192,3 +190,20 @@ export const handleMercadoPagoWebhook = asyncHandler(async (req: Request, res: R
 
   res.status(200).json({ success: true });
 });
+
+async function fetchMpPaymentByIdAnyStore(paymentId: string) {
+  const stores = await prisma.store.findMany({
+    where: { mercadopagoAccessToken: { not: null } },
+    select: { mercadopagoAccessToken: true },
+  });
+  for (const s of stores) {
+    if (!s.mercadopagoAccessToken) continue;
+    try {
+      const p = await fetchMpPaymentById(s.mercadopagoAccessToken, paymentId);
+      if (p) return p;
+    } catch {
+      // try next store
+    }
+  }
+  return null;
+}

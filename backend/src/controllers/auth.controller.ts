@@ -34,6 +34,7 @@ export const setupSuperadminSchema = z.object({
 
 const safeUserSelect = {
   id: true,
+  storeId: true,
   email: true,
   fullName: true,
   phone: true,
@@ -47,8 +48,9 @@ function timingSafeSecretEquals(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(providedHash, expectedHash);
 }
 
-export const registerCustomer = asyncHandler(async (req: Request, res: Response) => {
+export const registerCustomer = asyncHandler(async (req: any, res: Response) => {
   const { email, password, fullName, phone } = req.body as z.infer<typeof registerSchema>;
+  const storeId = req.store?.id;
 
   const existing = await prisma.user.findUnique({
     where: { email },
@@ -63,6 +65,7 @@ export const registerCustomer = asyncHandler(async (req: Request, res: Response)
 
   const user = await prisma.user.create({
     data: {
+      storeId: storeId ?? null,
       email,
       passwordHash,
       fullName,
@@ -72,7 +75,7 @@ export const registerCustomer = asyncHandler(async (req: Request, res: Response)
     select: safeUserSelect,
   });
 
-  const token = signAccessToken({ sub: user.id, email: user.email, role: user.role });
+  const token = signAccessToken({ sub: user.id, email: user.email, role: user.role, storeId: user.storeId });
 
   res.status(201).json({
     success: true,
@@ -104,6 +107,7 @@ export const loginUser = asyncHandler(async (req: Request, res: Response) => {
     sub: safeUser.id,
     email: safeUser.email,
     role: safeUser.role,
+    storeId: safeUser.storeId,
   });
 
   res.status(200).json({
@@ -113,6 +117,19 @@ export const loginUser = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const setupSuperadmin = asyncHandler(async (req: Request, res: Response) => {
+  const existingSuperadminEarly = await prisma.user.findFirst({
+    where: { role: Role.SUPERADMIN },
+    select: { id: true },
+  });
+
+  if (existingSuperadminEarly) {
+    throw new AppError(
+      403,
+      'Endpoint bloqueado: ya existe un Superadmin configurado en el sistema',
+      'SUPERADMIN_ALREADY_EXISTS'
+    );
+  }
+
   const { email, password, fullName, phone, setupSecret } = req.body as z.infer<
     typeof setupSuperadminSchema
   >;
@@ -152,6 +169,7 @@ export const setupSuperadmin = asyncHandler(async (req: Request, res: Response) 
 
     return tx.user.create({
       data: {
+        storeId: null,
         email,
         passwordHash,
         fullName,
@@ -166,6 +184,7 @@ export const setupSuperadmin = asyncHandler(async (req: Request, res: Response) 
     sub: superadmin.id,
     email: superadmin.email,
     role: superadmin.role,
+    storeId: superadmin.storeId,
   });
 
   res.status(201).json({

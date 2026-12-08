@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -12,12 +13,14 @@ import {
   updateProductSchema,
 } from '../utils/catalogSchemas';
 
-export const listPublicProducts = asyncHandler(async (req: Request, res: Response) => {
+export const listPublicProducts = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.store?.id;
   const { category, search, page, limit, sort } = req.query as unknown as z.infer<
     typeof listProductsQuerySchema
   >;
 
   const where: Prisma.ProductWhereInput = {
+    storeId,
     isActive: true,
     category: { isActive: true },
   };
@@ -25,8 +28,8 @@ export const listPublicProducts = asyncHandler(async (req: Request, res: Respons
   if (category) {
     const isUuid = z.string().uuid().safeParse(category).success;
     where.category = isUuid
-      ? { id: category, isActive: true }
-      : { slug: category.toLowerCase(), isActive: true };
+      ? { id: category, storeId, isActive: true }
+      : { slug: category.toLowerCase(), storeId, isActive: true };
   }
 
   if (search) {
@@ -65,11 +68,12 @@ export const listPublicProducts = asyncHandler(async (req: Request, res: Respons
   });
 });
 
-export const getPublicProductBySlug = asyncHandler(async (req: Request, res: Response) => {
+export const getPublicProductBySlug = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.store?.id;
   const { slug } = req.params as z.infer<typeof productSlugParamSchema>;
 
   const product = await prisma.product.findFirst({
-    where: { slug: slug.toLowerCase(), isActive: true, category: { isActive: true } },
+    where: { slug: slug.toLowerCase(), storeId, isActive: true, category: { isActive: true } },
     include: { category: { select: { id: true, name: true, slug: true } } },
   });
 
@@ -80,8 +84,10 @@ export const getPublicProductBySlug = asyncHandler(async (req: Request, res: Res
   res.status(200).json({ success: true, data: product });
 });
 
-export const listAdminProducts = asyncHandler(async (_req: Request, res: Response) => {
+export const listAdminProducts = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
   const products = await prisma.product.findMany({
+    where: { storeId },
     orderBy: { createdAt: 'desc' },
     include: { category: { select: { id: true, name: true, slug: true, isActive: true } } },
   });
@@ -89,20 +95,26 @@ export const listAdminProducts = asyncHandler(async (_req: Request, res: Respons
   res.status(200).json({ success: true, data: products });
 });
 
-export const createProduct = asyncHandler(async (req: Request, res: Response) => {
+export const createProduct = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
+  if (!storeId) {
+    throw new AppError(400, 'ID de tienda requerido', 'STORE_ID_REQUIRED');
+  }
+
   const payload = req.body as z.infer<typeof createProductSchema>;
 
-  const category = await prisma.category.findUnique({
-    where: { id: payload.categoryId },
+  const category = await prisma.category.findFirst({
+    where: { id: payload.categoryId, storeId },
     select: { id: true },
   });
   if (!category) {
-    throw new AppError(404, 'Categoría no encontrada', 'CATEGORY_NOT_FOUND');
+    throw new AppError(404, 'Categoría no encontrada en esta tienda', 'CATEGORY_NOT_FOUND');
   }
 
   const product = await prisma.product.create({
     data: {
       ...payload,
+      storeId,
       price: new Prisma.Decimal(payload.price.toFixed(2)),
       compareAtPrice:
         payload.compareAtPrice !== undefined && payload.compareAtPrice !== null
@@ -115,9 +127,15 @@ export const createProduct = asyncHandler(async (req: Request, res: Response) =>
   res.status(201).json({ success: true, data: product });
 });
 
-export const updateProduct = asyncHandler(async (req: Request, res: Response) => {
+export const updateProduct = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof productIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
   const payload = req.body as z.infer<typeof updateProductSchema>;
+
+  const existing = await prisma.product.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
+  }
 
   const data: Prisma.ProductUpdateInput = {
     ...(payload.name !== undefined ? { name: payload.name } : {}),
@@ -149,8 +167,14 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
   res.status(200).json({ success: true, data: product });
 });
 
-export const deleteProduct = asyncHandler(async (req: Request, res: Response) => {
+export const deleteProduct = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof productIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
+
+  const existing = await prisma.product.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
+  }
 
   const orderRefs = await prisma.orderItem.count({ where: { productId: id } });
   if (orderRefs > 0) {

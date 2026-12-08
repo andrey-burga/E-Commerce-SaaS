@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
+import { StoreRequest } from '../middlewares/auth.middleware';
+import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 
 export const shippingZoneIdParamSchema = z.object({
@@ -21,9 +23,10 @@ export const updateShippingZoneSchema = createShippingZoneSchema.partial().refin
   'Debe enviar al menos un campo para actualizar'
 );
 
-export const listPublicShippingZones = asyncHandler(async (_req: Request, res: Response) => {
+export const listPublicShippingZones = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.store?.id;
   const zones = await prisma.shippingZone.findMany({
-    where: { isActive: true },
+    where: { storeId, isActive: true },
     orderBy: [{ department: 'asc' }, { city: 'asc' }],
     select: {
       id: true,
@@ -37,20 +40,28 @@ export const listPublicShippingZones = asyncHandler(async (_req: Request, res: R
   res.status(200).json({ success: true, data: zones });
 });
 
-export const listAdminShippingZones = asyncHandler(async (_req: Request, res: Response) => {
+export const listAdminShippingZones = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
   const zones = await prisma.shippingZone.findMany({
+    where: { storeId },
     orderBy: [{ department: 'asc' }, { city: 'asc' }],
   });
 
   res.status(200).json({ success: true, data: zones });
 });
 
-export const createShippingZone = asyncHandler(async (req: Request, res: Response) => {
+export const createShippingZone = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
+  if (!storeId) {
+    throw new AppError(400, 'ID de tienda requerido', 'STORE_ID_REQUIRED');
+  }
+
   const payload = req.body as z.infer<typeof createShippingZoneSchema>;
 
   const zone = await prisma.shippingZone.create({
     data: {
       ...payload,
+      storeId,
       cost: new Prisma.Decimal(payload.cost.toFixed(2)),
     },
   });
@@ -58,9 +69,15 @@ export const createShippingZone = asyncHandler(async (req: Request, res: Respons
   res.status(201).json({ success: true, data: zone });
 });
 
-export const updateShippingZone = asyncHandler(async (req: Request, res: Response) => {
+export const updateShippingZone = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof shippingZoneIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
   const payload = req.body as z.infer<typeof updateShippingZoneSchema>;
+
+  const existing = await prisma.shippingZone.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Zona de envío no encontrada', 'SHIPPING_ZONE_NOT_FOUND');
+  }
 
   const zone = await prisma.shippingZone.update({
     where: { id },
@@ -76,8 +93,14 @@ export const updateShippingZone = asyncHandler(async (req: Request, res: Respons
   res.status(200).json({ success: true, data: zone });
 });
 
-export const deleteShippingZone = asyncHandler(async (req: Request, res: Response) => {
+export const deleteShippingZone = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof shippingZoneIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
+
+  const existing = await prisma.shippingZone.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Zona de envío no encontrada', 'SHIPPING_ZONE_NOT_FOUND');
+  }
 
   await prisma.shippingZone.delete({ where: { id } });
 

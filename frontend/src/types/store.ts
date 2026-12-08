@@ -12,13 +12,34 @@ export interface BankDetails {
 }
 
 export interface StoreConfigPublic {
+  id?: string;
+  name?: string;
+  slug?: string;
+  customDomain?: string | null;
+  isActive?: boolean;
   storeName: string;
   logoUrl: string | null;
+  faviconUrl?: string | null;
+  heroBannerUrl?: string | null;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  backgroundColor?: string;
+  fontFamily?: string;
+  announcementText?: string | null;
+  announcementBgColor?: string;
+  cardStyle?: 'minimal' | 'elevated' | 'editorial';
+  borderRadius?: 'sharp' | 'rounded' | 'pill';
+  currency?: string;
+  whatsappNumber?: string | null;
+  contactEmail?: string | null;
+  instagramUrl?: string | null;
+  footerText?: string | null;
   bankDetails: BankDetails | null;
   mercadopagoPublicKey: string | null;
+  mercadopagoAccessToken?: string | null;
   activePaymentMethods: PaymentMethod[];
 }
 

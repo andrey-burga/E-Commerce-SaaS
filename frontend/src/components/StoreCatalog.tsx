@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Search } from 'lucide-react';
+import { useStore } from '@/context/StoreContext';
 import { apiFetch } from '@/lib/api';
 import { Category, Product } from '@/types/store';
 import { ProductCard } from './ProductCard';
@@ -12,6 +14,7 @@ interface PaginatedProducts {
 }
 
 export function StoreCatalog() {
+  const { storeSlug } = useStore();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -24,6 +27,11 @@ export function StoreCatalog() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setSelectedCategory('');
+    setPage(1);
+  }, [storeSlug]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search.trim());
       setPage(1);
@@ -32,10 +40,12 @@ export function StoreCatalog() {
   }, [search]);
 
   useEffect(() => {
-    apiFetch<Category[]>('/api/catalog/categories')
+    apiFetch<Category[]>('/api/catalog/categories', {
+      headers: { 'x-store-slug': storeSlug },
+    })
       .then(setCategories)
       .catch(() => setCategories([]));
-  }, []);
+  }, [storeSlug]);
 
   useEffect(() => {
     let active = true;
@@ -50,7 +60,9 @@ export function StoreCatalog() {
     if (selectedCategory) params.set('category', selectedCategory);
     if (debouncedSearch) params.set('search', debouncedSearch);
 
-    apiFetch<PaginatedProducts>(`/api/catalog/products?${params.toString()}`)
+    apiFetch<PaginatedProducts>(`/api/catalog/products?${params.toString()}`, {
+      headers: { 'x-store-slug': storeSlug },
+    })
       .then((res) => {
         if (!active) return;
         setProducts(res.items);
@@ -67,7 +79,7 @@ export function StoreCatalog() {
     return () => {
       active = false;
     };
-  }, [selectedCategory, debouncedSearch, sort, page]);
+  }, [selectedCategory, debouncedSearch, sort, page, storeSlug]);
 
   return (
     <section id="productos" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -83,19 +95,19 @@ export function StoreCatalog() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar productos..."
             aria-label="Buscar productos"
-            className="w-full rounded-md border border-zinc-200 bg-white py-2.5 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-accent focus:outline-none"
+            className="w-full rounded-lg border border-zinc-200 bg-white py-2.5 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-accent focus:outline-none"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-md bg-zinc-100 p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-zinc-100 p-1">
             <button
               type="button"
               onClick={() => {
                 setSelectedCategory('');
                 setPage(1);
               }}
-              className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 selectedCategory === ''
                   ? 'bg-white text-zinc-900 shadow-sm'
                   : 'text-zinc-600 hover:text-zinc-900'
@@ -111,7 +123,7 @@ export function StoreCatalog() {
                   setSelectedCategory(cat.slug);
                   setPage(1);
                 }}
-                className={`whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   selectedCategory === cat.slug
                     ? 'bg-white text-zinc-900 shadow-sm'
                     : 'text-zinc-600 hover:text-zinc-900'
@@ -129,7 +141,7 @@ export function StoreCatalog() {
               setPage(1);
             }}
             aria-label="Ordenar productos"
-            className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 focus:border-accent focus:outline-none"
+            className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 focus:border-accent focus:outline-none"
           >
             <option value="newest">Más recientes</option>
             <option value="price_asc">Menor precio</option>
@@ -147,20 +159,29 @@ export function StoreCatalog() {
       {loading ? (
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-80 animate-pulse rounded-lg border border-zinc-200 bg-zinc-100" />
+            <div key={idx} className="h-80 animate-pulse rounded-xl border border-zinc-200 bg-zinc-100" />
           ))}
         </div>
       ) : products.length === 0 ? (
-        <div className="mt-12 rounded-lg border border-zinc-200 bg-white py-16 text-center text-sm text-zinc-500">
+        <div className="mt-12 rounded-xl border border-zinc-200 bg-white py-16 text-center text-sm text-zinc-500">
           No encontramos productos que coincidan con tu búsqueda.
         </div>
       ) : (
         <>
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <motion.div
+            key={`${storeSlug}-${selectedCategory}-${page}-${sort}`}
+            initial="hidden"
+            animate="visible"
+            variants={{
+              hidden: {},
+              visible: { transition: { staggerChildren: 0.06 } },
+            }}
+            className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
-          </div>
+          </motion.div>
 
           {totalPages > 1 && (
             <div className="mt-10 flex items-center justify-center gap-3">
@@ -168,7 +189,7 @@ export function StoreCatalog() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-md border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 disabled:opacity-40"
+                className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 disabled:opacity-40"
               >
                 Anterior
               </button>
@@ -179,7 +200,7 @@ export function StoreCatalog() {
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded-md border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 disabled:opacity-40"
+                className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 disabled:opacity-40"
               >
                 Siguiente
               </button>

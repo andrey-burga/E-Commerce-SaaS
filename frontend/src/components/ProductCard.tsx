@@ -1,36 +1,100 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
+import { Check, ShoppingBag } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useStore } from '@/context/StoreContext';
 import { formatCurrency } from '@/lib/api';
 import { Product } from '@/types/store';
 import { ProductImage } from './ProductImage';
 
+const CARD_RADIUS_MAP: Record<string, string> = {
+  sharp: 'rounded-none',
+  rounded: 'rounded-xl',
+  pill: 'rounded-3xl',
+};
+
+const BTN_RADIUS_MAP: Record<string, string> = {
+  sharp: 'rounded-none',
+  rounded: 'rounded-lg',
+  pill: 'rounded-full',
+};
+
 export function ProductCard({ product }: { product: Product }) {
   const { addItem } = useCart();
+  const { config } = useStore();
+  const [justAdded, setJustAdded] = useState(false);
+
   const price = Number(product.price);
   const compareAt = product.compareAtPrice ? Number(product.compareAtPrice) : null;
   const hasDiscount = compareAt !== null && compareAt > price;
   const discountPct = hasDiscount ? Math.round(((compareAt - price) / compareAt) * 100) : 0;
   const outOfStock = product.stock <= 0;
 
+  const cardRadius = CARD_RADIUS_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-xl';
+  const btnRadius = BTN_RADIUS_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-lg';
+  const cardStyle = config.cardStyle ?? 'elevated';
+
+  const cardStyleClass =
+    cardStyle === 'minimal'
+      ? 'border border-zinc-200/80 bg-white hover:border-zinc-400'
+      : cardStyle === 'editorial'
+        ? 'border border-zinc-900/15 bg-white shadow-none hover:shadow-xl'
+        : 'border border-zinc-200 bg-white shadow-xs hover:shadow-lg';
+
+  function handleQuickAdd() {
+    if (outOfStock) return;
+    addItem(product, 1);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1200);
+  }
+
   return (
-    <article className="group flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm">
+    <motion.article
+      variants={{
+        hidden: { opacity: 0, y: 18 },
+        visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] } },
+      }}
+      whileHover={{ y: -4 }}
+      transition={{ duration: 0.2 }}
+      className={`group flex flex-col overflow-hidden ${cardRadius} ${cardStyleClass} transition-shadow duration-300`}
+    >
       <Link
         href={`/producto/${product.slug}`}
-        className="relative block aspect-[4/3] w-full overflow-hidden bg-zinc-100"
+        className={`relative block ${cardStyle === 'editorial' ? 'aspect-[4/4]' : 'aspect-[4/3]'} w-full overflow-hidden bg-zinc-100`}
       >
-        <ProductImage src={product.images[0]} alt={product.name} />
+        <div className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-105">
+          <ProductImage src={product.images[0]} alt={product.name} />
+        </div>
+
         {(outOfStock || hasDiscount) && (
-          <span className="absolute left-3 top-3 bg-white/95 px-2.5 py-1 text-xs font-semibold text-zinc-900 shadow-sm">
+          <span
+            className={`absolute left-3 top-3 ${btnRadius} px-2.5 py-1 text-[11px] font-bold shadow-sm backdrop-blur-sm ${
+              outOfStock ? 'bg-zinc-900/90 text-white' : 'bg-white/95 text-zinc-900'
+            }`}
+          >
             {outOfStock ? 'Agotado' : `-${discountPct}%`}
           </span>
+        )}
+
+        {!outOfStock && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 hidden opacity-0 translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 sm:block">
+            <span
+              className={`inline-flex w-full items-center justify-center gap-1.5 ${btnRadius} bg-zinc-900/85 backdrop-blur-md px-3 py-2 text-xs font-semibold text-white shadow-lg`}
+            >
+              Ver detalles
+            </span>
+          </div>
         )}
       </Link>
 
       <div className="flex flex-1 flex-col justify-between p-4">
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-zinc-500">{product.category.name}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            {product.category.name}
+          </p>
           <Link
             href={`/producto/${product.slug}`}
             className="block font-display text-base font-semibold text-zinc-900 line-clamp-2 hover:text-accent transition-colors"
@@ -42,25 +106,41 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="mt-4 flex items-center justify-between gap-3 pt-3 border-t border-zinc-100">
           <div className="flex items-baseline gap-2">
             <span className="text-[15px] font-bold tabular-nums text-zinc-900">
-              {formatCurrency(price)}
+              {formatCurrency(price, config.currency)}
             </span>
             {hasDiscount && (
               <span className="text-xs tabular-nums text-zinc-400 line-through">
-                {formatCurrency(compareAt)}
+                {formatCurrency(compareAt, config.currency)}
               </span>
             )}
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.94 }}
             disabled={outOfStock}
-            onClick={() => addItem(product, 1)}
-            className="whitespace-nowrap shrink-0 rounded-md bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
+            onClick={handleQuickAdd}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnRadius} px-3.5 py-2 text-xs font-semibold text-white transition-all disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500`}
+            style={
+              outOfStock
+                ? undefined
+                : { backgroundColor: justAdded ? '#059669' : config.primaryColor || '#0F172A' }
+            }
           >
-            {outOfStock ? 'Sin stock' : 'Agregar'}
-          </button>
+            {justAdded ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                <span>Agregado</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="h-3.5 w-3.5" />
+                <span>{outOfStock ? 'Sin stock' : 'Agregar'}</span>
+              </>
+            )}
+          </motion.button>
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

@@ -2,7 +2,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus, Prisma } from '@prisma/clien
 import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
-import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { extractClientIp, recordOrderAuditLog } from '../utils/auditLogger';
@@ -30,7 +30,12 @@ export const createOrderSchema = z.object({
   }),
 });
 
-export const createOrder = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+export const createOrder = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const store = req.store;
+  if (!store) {
+    throw new AppError(404, 'Tienda no encontrada', 'STORE_NOT_FOUND');
+  }
+
   const payload = req.body as z.infer<typeof createOrderSchema>;
   const customerId = req.user?.id ?? null;
 
@@ -39,6 +44,10 @@ export const createOrder = asyncHandler(async (req: AuthenticatedRequest, res: R
 
   if (!contactName || !contactEmail) {
     throw new AppError(400, 'Nombre y correo de contacto son requeridos', 'CONTACT_INFO_REQUIRED');
+  }
+
+  if (!store.activePaymentMethods.includes(payload.paymentMethod)) {
+    throw new AppError(400, 'Método de pago no habilitado en la tienda', 'PAYMENT_METHOD_DISABLED');
   }
 
   const quantityByProduct = new Map<string, number>();
@@ -57,24 +66,15 @@ export const createOrder = asyncHandler(async (req: AuthenticatedRequest, res: R
   const ipAddress = extractClientIp(req);
 
   const createdOrder = await prisma.$transaction(async (tx) => {
-    const storeConfig = await tx.storeConfig.findUnique({
-      where: { singletonKey: 'DEFAULT' },
-      select: { activePaymentMethods: true },
-    });
-    const allowedMethods = storeConfig?.activePaymentMethods ?? [PaymentMethod.TRANSFER];
-    if (!allowedMethods.includes(payload.paymentMethod)) {
-      throw new AppError(400, 'Método de pago no habilitado en la tienda', 'PAYMENT_METHOD_DISABLED');
-    }
-
     const shippingZone = await tx.shippingZone.findFirst({
-      where: { id: payload.shippingZoneId, isActive: true },
+      where: { id: payload.shippingZoneId, storeId: store.id, isActive: true },
     });
     if (!shippingZone) {
       throw new AppError(404, 'Zona de envío no disponible', 'SHIPPING_ZONE_NOT_FOUND');
     }
 
     const products = await tx.product.findMany({
-      where: { id: { in: productIds }, isActive: true, category: { isActive: true } },
+      where: { id: { in: productIds }, storeId: store.id, isActive: true, category: { isActive: true } },
       select: { id: true, name: true, price: true },
     });
     if (products.length !== productIds.length) {
@@ -88,7 +88,7 @@ export const createOrder = asyncHandler(async (req: AuthenticatedRequest, res: R
     for (const [productId, quantity] of sortedEntries) {
       const product = productMap.get(productId)!;
       const updated = await tx.product.updateMany({
-        where: { id: productId, isActive: true, stock: { gte: quantity } },
+        where: { id: productId, storeId: store.id, isActive: true, stock: { gte: quantity } },
         data: { stock: { decrement: quantity } },
       });
 
@@ -105,6 +105,7 @@ export const createOrder = asyncHandler(async (req: AuthenticatedRequest, res: R
 
     const order = await tx.order.create({
       data: {
+        storeId: store.id,
         customerId,
         shippingZoneId: shippingZone.id,
         guestInfo: {

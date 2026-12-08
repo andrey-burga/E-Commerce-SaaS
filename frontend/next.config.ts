@@ -1,24 +1,27 @@
 import path from 'path';
 import type { NextConfig } from 'next';
 
+const isVercel = Boolean(process.env.VERCEL);
+
 const nextConfig: NextConfig = {
-  output: 'standalone',
-  outputFileTracingRoot: path.join(__dirname, '..'),
+  ...(isVercel ? {} : { output: 'standalone', outputFileTracingRoot: path.join(__dirname, '..') }),
   serverExternalPackages: [
     'ecommerce-saas-backend',
     '@prisma/client',
-    'bcryptjs',
-    'cloudinary',
+    'express',
     'multer',
-    'jsonwebtoken',
     'helmet',
     'cors',
-    'express',
+    'bcryptjs',
+    'jsonwebtoken',
+    'cloudinary',
     'zod',
+    'dotenv',
   ],
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'res.cloudinary.com' },
+      { protocol: 'https', hostname: '**' },
     ],
   },
 };

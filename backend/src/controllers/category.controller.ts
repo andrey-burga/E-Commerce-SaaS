@@ -1,6 +1,7 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -21,9 +22,10 @@ export const updateCategorySchema = createCategorySchema.partial().refine(
   'Debe enviar al menos un campo para actualizar'
 );
 
-export const listPublicCategories = asyncHandler(async (_req: Request, res: Response) => {
+export const listPublicCategories = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.store?.id;
   const categories = await prisma.category.findMany({
-    where: { isActive: true },
+    where: { storeId, isActive: true },
     orderBy: { name: 'asc' },
     select: { id: true, name: true, slug: true },
   });
@@ -31,8 +33,10 @@ export const listPublicCategories = asyncHandler(async (_req: Request, res: Resp
   res.status(200).json({ success: true, data: categories });
 });
 
-export const listAdminCategories = asyncHandler(async (_req: Request, res: Response) => {
+export const listAdminCategories = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
   const categories = await prisma.category.findMany({
+    where: { storeId },
     orderBy: { createdAt: 'desc' },
     include: { _count: { select: { products: true } } },
   });
@@ -40,16 +44,27 @@ export const listAdminCategories = asyncHandler(async (_req: Request, res: Respo
   res.status(200).json({ success: true, data: categories });
 });
 
-export const createCategory = asyncHandler(async (req: Request, res: Response) => {
+export const createCategory = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
+  if (!storeId) {
+    throw new AppError(400, 'ID de tienda requerido', 'STORE_ID_REQUIRED');
+  }
+
   const payload = req.body as z.infer<typeof createCategorySchema>;
-  const category = await prisma.category.create({ data: payload });
+  const category = await prisma.category.create({ data: { ...payload, storeId } });
 
   res.status(201).json({ success: true, data: category });
 });
 
-export const updateCategory = asyncHandler(async (req: Request, res: Response) => {
+export const updateCategory = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof categoryIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
   const payload = req.body as z.infer<typeof updateCategorySchema>;
+
+  const existing = await prisma.category.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Categoría no encontrada', 'CATEGORY_NOT_FOUND');
+  }
 
   const category = await prisma.category.update({
     where: { id },
@@ -59,8 +74,14 @@ export const updateCategory = asyncHandler(async (req: Request, res: Response) =
   res.status(200).json({ success: true, data: category });
 });
 
-export const deleteCategory = asyncHandler(async (req: Request, res: Response) => {
+export const deleteCategory = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof categoryIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
+
+  const existing = await prisma.category.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Categoría no encontrada', 'CATEGORY_NOT_FOUND');
+  }
 
   const productCount = await prisma.product.count({ where: { categoryId: id } });
   if (productCount > 0) {

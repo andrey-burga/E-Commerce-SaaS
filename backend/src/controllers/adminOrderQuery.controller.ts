@@ -2,7 +2,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus, Prisma } from '@prisma/clien
 import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
-import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -19,11 +19,13 @@ export const listAdminOrdersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export const listAdminOrders = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+export const listAdminOrders = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
   const { orderStatus, paymentStatus, paymentMethod, search, page, limit } =
     req.query as unknown as z.infer<typeof listAdminOrdersQuerySchema>;
 
   const where: Prisma.OrderWhereInput = {
+    storeId,
     ...(orderStatus ? { orderStatus } : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
     ...(paymentMethod ? { paymentMethod } : {}),
@@ -80,13 +82,15 @@ export const listAdminOrders = asyncHandler(async (req: AuthenticatedRequest, re
 });
 
 export const getAdminOrderDetail = asyncHandler(
-  async (req: AuthenticatedRequest, res: Response) => {
+  async (req: StoreRequest, res: Response) => {
     const { id } = req.params as z.infer<typeof adminOrderIdParamSchema>;
+    const storeId = req.targetStoreId ?? req.store?.id;
 
     const order = await prisma.order.findUnique({
       where: { id },
       select: {
         id: true,
+        storeId: true,
         orderNumber: true,
         customerId: true,
         shippingZoneId: true,
@@ -129,7 +133,7 @@ export const getAdminOrderDetail = asyncHandler(
       },
     });
 
-    if (!order) {
+    if (!order || order.storeId !== storeId) {
       throw new AppError(404, 'Orden no encontrada', 'ORDER_NOT_FOUND');
     }
 

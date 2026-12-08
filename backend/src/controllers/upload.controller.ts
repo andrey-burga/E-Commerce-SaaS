@@ -8,11 +8,12 @@ import { getInMemoryUploadedFile, uploadImageToCloudinary } from '../utils/stora
 const adminFolderSchema = z.enum(['products', 'branding']).default('products');
 
 function resolveRequestOrigin(req: AuthenticatedRequest): string | undefined {
-  const host = req.get('host');
-  if (!host) return undefined;
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const rawHost = typeof forwardedHost === 'string' ? forwardedHost.split(',')[0].trim() : req.get('host');
+  if (!rawHost) return undefined;
   const protoHeader = req.headers['x-forwarded-proto'];
   const proto = typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : req.protocol;
-  return `${proto || 'http'}://${host}`;
+  return `${proto || 'http'}://${rawHost}`;
 }
 
 export const uploadProofImage = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {

@@ -2,7 +2,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
-import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { extractClientIp, recordOrderAuditLog } from '../utils/auditLogger';
@@ -21,8 +21,9 @@ export const updateOrderStatusSchema = z.object({
 });
 
 export const reviewTransferPayment = asyncHandler(
-  async (req: AuthenticatedRequest, res: Response) => {
+  async (req: StoreRequest, res: Response) => {
     const { id } = req.params as z.infer<typeof adminOrderIdParamSchema>;
+    const storeId = req.targetStoreId ?? req.store?.id;
     const { decision, notes } = req.body as z.infer<typeof reviewTransferPaymentSchema>;
     const adminUserId = req.user!.id;
     const ipAddress = extractClientIp(req);
@@ -33,7 +34,7 @@ export const reviewTransferPayment = asyncHandler(
         include: { items: { select: { productId: true, quantity: true } } },
       });
 
-      if (!order) {
+      if (!order || order.storeId !== storeId) {
         throw new AppError(404, 'Orden no encontrada', 'ORDER_NOT_FOUND');
       }
       if (order.paymentMethod !== PaymentMethod.TRANSFER) {
@@ -100,8 +101,9 @@ export const reviewTransferPayment = asyncHandler(
 );
 
 export const updateAdminOrderStatus = asyncHandler(
-  async (req: AuthenticatedRequest, res: Response) => {
+  async (req: StoreRequest, res: Response) => {
     const { id } = req.params as z.infer<typeof adminOrderIdParamSchema>;
+    const storeId = req.targetStoreId ?? req.store?.id;
     const { orderStatus, trackingNumber, notes } = req.body as z.infer<
       typeof updateOrderStatusSchema
     >;
@@ -114,7 +116,7 @@ export const updateAdminOrderStatus = asyncHandler(
         include: { items: { select: { productId: true, quantity: true } } },
       });
 
-      if (!order) {
+      if (!order || order.storeId !== storeId) {
         throw new AppError(404, 'Orden no encontrada', 'ORDER_NOT_FOUND');
       }
       if (order.orderStatus === OrderStatus.CANCELLED) {

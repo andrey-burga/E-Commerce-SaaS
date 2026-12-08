@@ -2,7 +2,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
-import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { extractClientIp, recordOrderAuditLog } from '../utils/auditLogger';
@@ -24,7 +24,7 @@ export const uploadProofSchema = z.object({
   orderAccessToken: z.string().trim().min(16).max(128).optional(),
 });
 
-export const uploadOrderProof = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+export const uploadOrderProof = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof orderIdParamSchema>;
   const { paymentProofUrl, orderAccessToken } = req.body as z.infer<typeof uploadProofSchema>;
   const headerToken = req.headers['x-order-token'];
@@ -104,7 +104,7 @@ export const uploadOrderProof = asyncHandler(async (req: AuthenticatedRequest, r
   res.status(200).json({ success: true, data: updatedOrder });
 });
 
-export const getOrderById = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+export const getOrderById = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof orderIdParamSchema>;
   const headerToken = req.headers['x-order-token'];
   const providedToken = typeof headerToken === 'string' ? headerToken : undefined;

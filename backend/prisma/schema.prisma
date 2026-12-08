@@ -34,24 +34,59 @@ enum OrderStatus {
   CANCELLED
 }
 
-model StoreConfig {
+model Store {
   id                     String          @id @default(uuid())
-  singletonKey           String          @unique @default("DEFAULT")
-  storeName              String
+  name                   String
+  slug                   String          @unique
+  customDomain           String?         @unique
+  isActive               Boolean         @default(true)
+  
+  // Identity & White-Label
   logoUrl                String?
+  faviconUrl             String?
+  heroBannerUrl          String?
+  heroTitle              String?
+  heroSubtitle           String?
   primaryColor           String          @default("#0F172A")
   secondaryColor         String          @default("#334155")
   accentColor            String          @default("#2563EB")
+  backgroundColor        String          @default("#FFFFFF")
+  fontFamily             String          @default("Inter")
+  announcementText       String?
+  announcementBgColor    String          @default("#0F172A")
+  cardStyle              String          @default("elevated")
+  borderRadius           String          @default("rounded")
+
+  // Commercial & Contact
+  currency               String          @default("COP")
+  whatsappNumber         String?
+  contactEmail           String?
+  instagramUrl           String?
+  footerText             String?
+
+  // Payments (Per Store)
   bankDetails            Json?
   mercadopagoPublicKey   String?
   mercadopagoAccessToken String?
   activePaymentMethods   PaymentMethod[] @default([TRANSFER])
+
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
+
+  users                  User[]
+  categories             Category[]
+  products               Product[]
+  shippingZones          ShippingZone[]
+  orders                 Order[]
+
+  @@index([isActive])
+  @@index([slug])
 }
 
 model User {
   id           String          @id @default(uuid())
+  storeId      String?
+  store        Store?          @relation(fields: [storeId], references: [id], onDelete: Cascade)
   email        String          @unique
   passwordHash String
   fullName     String
@@ -61,22 +96,33 @@ model User {
   updatedAt    DateTime        @updatedAt
   orders       Order[]
   auditLogs    OrderAuditLog[]
+
+  @@index([storeId])
+  @@index([role])
 }
 
 model Category {
   id        String    @id @default(uuid())
+  storeId   String
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name      String
-  slug      String    @unique
+  slug      String
   isActive  Boolean   @default(true)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   products  Product[]
+
+  @@unique([storeId, slug])
+  @@index([storeId])
+  @@index([isActive])
 }
 
 model Product {
   id             String      @id @default(uuid())
+  storeId        String
+  store          Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name           String
-  slug           String      @unique
+  slug           String
   description    String      @db.Text
   price          Decimal     @db.Decimal(12, 2)
   compareAtPrice Decimal?    @db.Decimal(12, 2)
@@ -89,12 +135,16 @@ model Product {
   updatedAt      DateTime    @updatedAt
   orderItems     OrderItem[]
 
+  @@unique([storeId, slug])
+  @@index([storeId])
   @@index([categoryId])
   @@index([isActive])
 }
 
 model ShippingZone {
   id            String   @id @default(uuid())
+  storeId       String
+  store         Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   department    String
   city          String
   cost          Decimal  @db.Decimal(12, 2)
@@ -103,13 +153,16 @@ model ShippingZone {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  @@unique([department, city])
+  @@unique([storeId, department, city])
+  @@index([storeId])
   @@index([isActive])
 }
 
 model Order {
   id                   String          @id @default(uuid())
-  orderNumber          Int             @unique @default(autoincrement())
+  storeId              String
+  store                Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderNumber          Int             @default(autoincrement())
   customerId           String?
   customer             User?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
   shippingZoneId       String?
@@ -130,6 +183,8 @@ model Order {
   items                OrderItem[]
   auditLogs            OrderAuditLog[]
 
+  @@unique([storeId, orderNumber])
+  @@index([storeId])
   @@index([customerId])
   @@index([orderStatus])
   @@index([paymentStatus])
