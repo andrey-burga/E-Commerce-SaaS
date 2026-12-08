@@ -827,7 +827,7 @@ export default function SuperadminPage() {
                             </button>
 
                             <a
-                              href={`/?store=${store.slug}`}
+                              href={store.customDomain ? `https://${store.customDomain}` : `/t/${store.slug}`}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 rounded-lg bg-zinc-100 px-2.5 py-1.5 font-medium text-zinc-700 hover:bg-zinc-200 transition-colors"

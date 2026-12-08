@@ -1,4 +1,5 @@
 import { ProductDetailView } from '@/components/ProductDetailView';
+import { StoreShell } from '@/components/store/StoreShell';
 
 export default async function ProductDetailPage({
   params,
@@ -6,5 +7,9 @@ export default async function ProductDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  return <ProductDetailView slug={slug} />;
+  return (
+    <StoreShell>
+      <ProductDetailView slug={slug} />
+    </StoreShell>
+  );
 }

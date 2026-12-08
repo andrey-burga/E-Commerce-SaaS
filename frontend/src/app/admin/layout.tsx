@@ -116,7 +116,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
                     {currentStore && (
                       <a
-                        href={`/?store=${currentStore.slug}`}
+                        href={`/t/${currentStore.slug}`}
                         target="_blank"
                         rel="noreferrer"
                         className="flex items-center gap-1 text-xs text-zinc-500 hover:text-indigo-600 transition-colors"

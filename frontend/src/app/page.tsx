@@ -1,12 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Store,
-  Shield,
   Zap,
   CreditCard,
   Truck,
@@ -18,8 +16,11 @@ import {
   ChevronDown,
   Lock,
   Sparkles,
-  HelpCircle,
 } from 'lucide-react';
+import { StoreCatalog } from '@/components/StoreCatalog';
+import { StoreHero } from '@/components/StoreHero';
+import { StoreShell } from '@/components/store/StoreShell';
+import { useStore } from '@/context/StoreContext';
 
 const PLANS = [
   {
@@ -90,9 +91,36 @@ const FAQS = [
 ];
 
 export default function SaaSCommercialLanding() {
-  const router = useRouter();
+  const { config, setStoreSlug } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [showStorefront, setShowStorefront] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const queryStore = params.get('store')?.trim();
+    const currentHost = window.location.hostname.trim().toLowerCase();
+    const isCustomDomain =
+      Boolean(config.customDomain) && config.customDomain?.trim().toLowerCase() === currentHost;
+
+    if (queryStore) {
+      setStoreSlug(queryStore);
+      setShowStorefront(true);
+    } else if (isCustomDomain) {
+      setShowStorefront(true);
+    } else {
+      setShowStorefront(false);
+    }
+  }, [config.customDomain, setStoreSlug]);
+
+  if (showStorefront) {
+    return (
+      <StoreShell>
+        <StoreHero />
+        <StoreCatalog />
+      </StoreShell>
+    );
+  }
 
   const salesWhatsapp = process.env.NEXT_PUBLIC_SALES_WHATSAPP || '573001234567';
 

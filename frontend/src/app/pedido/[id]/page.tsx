@@ -1,4 +1,5 @@
 import { OrderTrackingView } from '@/components/OrderTrackingView';
+import { StoreShell } from '@/components/store/StoreShell';
 
 export default async function OrderTrackingPage({
   params,
@@ -7,8 +8,10 @@ export default async function OrderTrackingPage({
 }) {
   const { id } = await params;
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-      <OrderTrackingView orderId={id} />
-    </div>
+    <StoreShell>
+      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+        <OrderTrackingView orderId={id} />
+      </div>
+    </StoreShell>
   );
 }
