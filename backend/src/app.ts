@@ -14,8 +14,29 @@ import { paymentRouter } from './routes/payment.routes';
 import { shippingRouter } from './routes/shipping.routes';
 import { superadminRouter } from './routes/superadmin.routes';
 import { uploadRouter } from './routes/upload.routes';
+import { ensureSeeded } from './utils/seed';
 
 const app = express();
+
+declare global {
+  var __startupSeedPromise: Promise<{ seeded: boolean; demoSeeded: boolean }> | undefined;
+}
+
+export function ensureStartupSeed(): Promise<{ seeded: boolean; demoSeeded: boolean }> {
+  if (!env.databaseUrl || process.env.NEXT_PHASE === 'phase-production-build') {
+    return Promise.resolve({ seeded: false, demoSeeded: false });
+  }
+  if (!globalThis.__startupSeedPromise) {
+    globalThis.__startupSeedPromise = ensureSeeded(prisma).catch((err) => {
+      globalThis.__startupSeedPromise = undefined;
+      console.warn('[Startup Seed] Error:', err instanceof Error ? err.message : err);
+      return { seeded: false, demoSeeded: false };
+    });
+  }
+  return globalThis.__startupSeedPromise;
+}
+
+void ensureStartupSeed();
 
 const customDomainCache = new Map<string, { allowed: boolean; expiresAt: number }>();
 const CUSTOM_DOMAIN_CACHE_TTL_MS = 60_000;
@@ -130,6 +151,7 @@ app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', async (_req, res) => {
   try {
+    await ensureStartupSeed();
     await prisma.$queryRaw`SELECT 1`;
     res.status(200).json({
       success: true,
@@ -148,7 +170,14 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.use('/api/auth', authRouter);
+app.use(
+  '/api/auth',
+  async (_req, _res, next) => {
+    await ensureStartupSeed();
+    next();
+  },
+  authRouter
+);
 app.use('/api/superadmin', superadminRouter);
 app.use('/api/config', resolveStore, configRouter);
 app.use('/api/upload', uploadRouter);

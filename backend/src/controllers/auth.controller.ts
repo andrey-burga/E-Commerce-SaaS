@@ -8,6 +8,7 @@ import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { signAccessToken } from '../utils/jwt';
 import { hashPassword, verifyPassword } from '../utils/password';
+import { ensureSeededOnce } from '../utils/seed';
 
 const DUMMY_PASSWORD_HASH =
   '$2b$12$C6UzMDM.H6dfI/f/IKcEeO6V6bX6V0q1m2p4N9mY1e5p0v5v5v5v5';
@@ -84,6 +85,9 @@ export const registerCustomer = asyncHandler(async (req: any, res: Response) => 
 });
 
 export const loginUser = asyncHandler(async (req: Request, res: Response) => {
+  if (env.databaseUrl) {
+    await ensureSeededOnce(prisma);
+  }
   const { email, password } = req.body as z.infer<typeof loginSchema>;
 
   const user = await prisma.user.findUnique({
@@ -117,6 +121,9 @@ export const loginUser = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const setupSuperadmin = asyncHandler(async (req: Request, res: Response) => {
+  if (env.databaseUrl) {
+    await ensureSeededOnce(prisma);
+  }
   const existingSuperadminEarly = await prisma.user.findFirst({
     where: { role: Role.SUPERADMIN },
     select: { id: true },

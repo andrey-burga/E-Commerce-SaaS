@@ -20,6 +20,8 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().min(1).optional(),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().min(1).optional(),
   DISABLE_DEMO_SEED: z.string().optional(),
+  INITIAL_SUPERADMIN_EMAIL: z.string().optional(),
+  INITIAL_SUPERADMIN_PASSWORD: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

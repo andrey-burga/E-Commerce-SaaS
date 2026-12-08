@@ -1,15 +1,10 @@
-import { app } from './app';
+import { app, ensureStartupSeed } from './app';
 import { env } from './config/env';
 import { prisma } from './config/prisma';
-import { ensureSeeded } from './utils/seed';
 
 const server = app.listen(env.port, '0.0.0.0', () => {
   console.log(`API listening on 0.0.0.0:${env.port} (${env.nodeEnv})`);
-  if (env.databaseUrl) {
-    ensureSeeded(prisma).catch((err) => {
-      console.warn('[Startup Seed] Error:', err instanceof Error ? err.message : err);
-    });
-  }
+  void ensureStartupSeed();
 });
 
 async function shutdown(signal: string): Promise<void> {

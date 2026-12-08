@@ -1,52 +1,115 @@
+import 'dotenv/config';
 import crypto from 'crypto';
 import { OrderStatus, PaymentMethod, PaymentStatus, Prisma, PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 export async function ensureSeeded(prisma: PrismaClient): Promise<{ seeded: boolean; demoSeeded: boolean }> {
-  const existingSuperadmin = await prisma.user.findFirst({
+  const disableDemoSeed = process.env.DISABLE_DEMO_SEED === 'true';
+  const envEmail = process.env.INITIAL_SUPERADMIN_EMAIL?.trim().toLowerCase();
+  const envPassword = process.env.INITIAL_SUPERADMIN_PASSWORD;
+  const hasExplicitSuperadminEnv = Boolean(envEmail && envPassword && envPassword.length > 0);
+
+  const existingSuperadminBefore = await prisma.user.findFirst({
     where: { role: Role.SUPERADMIN },
     select: { id: true },
   });
+  const existingStoreCount = await prisma.store.count();
 
-  if (existingSuperadmin) {
-    return { seeded: false, demoSeeded: false };
-  }
+  let superadminUpserted = false;
+  let demoSuperadminRemoved = false;
 
-  const disableDemoSeed = process.env.DISABLE_DEMO_SEED === 'true';
-  const superadminEmail = (process.env.INITIAL_SUPERADMIN_EMAIL || 'superadmin@saas.com').trim().toLowerCase();
-  const superadminPassword = process.env.INITIAL_SUPERADMIN_PASSWORD || 'SuperAdmin123!';
-
-  const now = new Date();
-  const superadminPasswordHash = await bcrypt.hash(superadminPassword, 10);
-  const adminPasswordHash = await bcrypt.hash('Admin12345!', 10);
-
-  if (disableDemoSeed) {
-    await prisma.user.create({
-      data: {
-        id: '00000000-0000-4000-8000-000000000001',
+  if (hasExplicitSuperadminEnv && envEmail && envPassword) {
+    const superadminPasswordHash = await bcrypt.hash(envPassword, 10);
+    await prisma.user.upsert({
+      where: { email: envEmail },
+      update: {
+        passwordHash: superadminPasswordHash,
+        role: Role.SUPERADMIN,
         storeId: null,
-        email: superadminEmail,
+      },
+      create: {
+        id: crypto.randomUUID(),
+        storeId: null,
+        email: envEmail,
         passwordHash: superadminPasswordHash,
         fullName: 'Superadministrador SaaS',
         phone: null,
         role: Role.SUPERADMIN,
       },
     });
-    return { seeded: true, demoSeeded: false };
+    superadminUpserted = true;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.user.create({
-      data: {
-        id: '00000000-0000-4000-8000-000000000001',
-        storeId: null,
-        email: superadminEmail,
-        passwordHash: superadminPasswordHash,
-        fullName: 'Superadministrador SaaS',
-        phone: '+57 300 111 2222',
-        role: Role.SUPERADMIN,
-      },
+  if (disableDemoSeed && envEmail && envEmail !== 'superadmin@saas.com') {
+    const demoUser = await prisma.user.findUnique({
+      where: { email: 'superadmin@saas.com' },
+      select: { id: true },
     });
+    if (demoUser) {
+      const ordersCount = await prisma.order.count({
+        where: { customerId: demoUser.id },
+      });
+      if (ordersCount === 0) {
+        await prisma.user.delete({ where: { id: demoUser.id } });
+        demoSuperadminRemoved = true;
+      }
+    }
+  }
+
+  if (disableDemoSeed) {
+    let createdFallback = false;
+    if (!hasExplicitSuperadminEnv && !existingSuperadminBefore) {
+      const fallbackHash = await bcrypt.hash('SuperAdmin123!', 10);
+      await prisma.user.upsert({
+        where: { email: 'superadmin@saas.com' },
+        update: {
+          passwordHash: fallbackHash,
+          role: Role.SUPERADMIN,
+          storeId: null,
+        },
+        create: {
+          id: '00000000-0000-4000-8000-000000000001',
+          storeId: null,
+          email: 'superadmin@saas.com',
+          passwordHash: fallbackHash,
+          fullName: 'Superadministrador SaaS',
+          phone: null,
+          role: Role.SUPERADMIN,
+        },
+      });
+      createdFallback = true;
+    }
+    return {
+      seeded: superadminUpserted || createdFallback || demoSuperadminRemoved,
+      demoSeeded: false,
+    };
+  }
+
+  if (existingStoreCount > 0 || (existingSuperadminBefore && !hasExplicitSuperadminEnv)) {
+    return {
+      seeded: superadminUpserted || demoSuperadminRemoved,
+      demoSeeded: false,
+    };
+  }
+
+  const now = new Date();
+  const adminPasswordHash = await bcrypt.hash('Admin12345!', 10);
+  const fallbackSuperadminHash = await bcrypt.hash('SuperAdmin123!', 10);
+
+  await prisma.$transaction(async (tx) => {
+    if (!hasExplicitSuperadminEnv && !existingSuperadminBefore) {
+      await tx.user.create({
+        data: {
+          id: '00000000-0000-4000-8000-000000000001',
+          storeId: null,
+          email: 'superadmin@saas.com',
+          passwordHash: fallbackSuperadminHash,
+          fullName: 'Superadministrador SaaS',
+          phone: '+57 300 111 2222',
+          role: Role.SUPERADMIN,
+        },
+      });
+    }
 
     const store1 = await tx.store.create({
       data: {

@@ -391,6 +391,7 @@ function createInMemoryPrisma(): PrismaClient {
   function matchOrderWhere(o: (typeof store.orders)[number], where?: any): boolean {
     if (!where) return true;
     if (where.storeId && o.storeId !== where.storeId) return false;
+    if (where.customerId !== undefined && o.customerId !== where.customerId) return false;
     if (where.orderStatus && o.orderStatus !== where.orderStatus) return false;
     if (where.paymentStatus && o.paymentStatus !== where.paymentStatus) return false;
     if (where.paymentMethod && o.paymentMethod !== where.paymentMethod) return false;
@@ -602,12 +603,46 @@ function createInMemoryPrisma(): PrismaClient {
         return applySelect(created, select);
       },
       update: async ({ where, data, select }: any) => {
-        const found = store.users.find((u) => u.id === where.id);
+        const found = store.users.find(
+          (u) => (where.id && u.id === where.id) || (where.email && u.email === where.email)
+        );
         if (!found) {
           throw new Prisma.PrismaClientKnownRequestError('Not found', { code: 'P2025', clientVersion: '6.0.0' });
         }
         Object.assign(found, data, { updatedAt: new Date() });
         return applySelect(found, select);
+      },
+      upsert: async ({ where, update, create, select }: any) => {
+        const existing = store.users.find(
+          (u) => (where.id && u.id === where.id) || (where.email && u.email === where.email)
+        );
+        if (existing) {
+          Object.assign(existing, update, { updatedAt: new Date() });
+          return applySelect(existing, select);
+        }
+        const created = {
+          id: create.id ?? crypto.randomUUID(),
+          storeId: create.storeId ?? null,
+          email: create.email,
+          passwordHash: create.passwordHash,
+          fullName: create.fullName,
+          phone: create.phone ?? null,
+          role: create.role ?? Role.CUSTOMER,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        store.users.push(created);
+        return applySelect(created, select);
+      },
+      delete: async ({ where, select }: any) => {
+        const idx = store.users.findIndex(
+          (u) => (where.id && u.id === where.id) || (where.email && u.email === where.email)
+        );
+        if (idx === -1) {
+          throw new Prisma.PrismaClientKnownRequestError('Not found', { code: 'P2025', clientVersion: '6.0.0' });
+        }
+        const [removed] = store.users.splice(idx, 1);
+        return applySelect(removed, select);
       },
       count: async ({ where }: any = {}) =>
         store.users.filter((u) => (!where?.role || u.role === where.role)).length,
