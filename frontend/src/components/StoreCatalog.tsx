@@ -13,11 +13,25 @@ interface PaginatedProducts {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
-export function StoreCatalog() {
+interface StoreCatalogProps {
+  title?: string;
+  subtitle?: string;
+  columns?: number;
+  externalCategory?: string;
+  onExternalCategoryChange?: (slug: string) => void;
+}
+
+export function StoreCatalog({
+  title,
+  subtitle,
+  columns = 3,
+  externalCategory,
+  onExternalCategoryChange,
+}: StoreCatalogProps) {
   const { storeSlug } = useStore();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [internalCategory, setInternalCategory] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sort, setSort] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
@@ -26,10 +40,28 @@ export function StoreCatalog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const selectedCategory =
+    externalCategory !== undefined ? externalCategory : internalCategory;
+
+  function handleSelectCategory(slug: string) {
+    if (onExternalCategoryChange) {
+      onExternalCategoryChange(slug);
+    } else {
+      setInternalCategory(slug);
+    }
+    setPage(1);
+  }
+
   useEffect(() => {
-    setSelectedCategory('');
+    setInternalCategory('');
     setPage(1);
   }, [storeSlug]);
+
+  useEffect(() => {
+    if (externalCategory !== undefined) {
+      setPage(1);
+    }
+  }, [externalCategory]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -52,9 +84,10 @@ export function StoreCatalog() {
     setLoading(true);
     setError(null);
 
+    const limit = columns === 4 ? '12' : columns === 2 ? '8' : '9';
     const params = new URLSearchParams({
       page: String(page),
-      limit: '9',
+      limit,
       sort,
     });
     if (selectedCategory) params.set('category', selectedCategory);
@@ -79,10 +112,31 @@ export function StoreCatalog() {
     return () => {
       active = false;
     };
-  }, [selectedCategory, debouncedSearch, sort, page, storeSlug]);
+  }, [selectedCategory, debouncedSearch, sort, page, storeSlug, columns]);
+
+  const gridColsClass =
+    columns === 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : columns === 4
+        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 
   return (
     <section id="productos" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      {(title || subtitle) && (
+        <div className="mb-6 space-y-1.5">
+          {title && (
+            <h2
+              className="font-display font-bold tracking-tight text-zinc-950"
+              style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2.1rem)' }}
+            >
+              {title}
+            </h2>
+          )}
+          {subtitle && <p className="text-sm text-zinc-600">{subtitle}</p>}
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 border-b border-zinc-200 pb-6 md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-xs">
           <Search
@@ -103,10 +157,7 @@ export function StoreCatalog() {
           <div className="flex flex-wrap items-center gap-1 rounded-lg bg-zinc-100 p-1">
             <button
               type="button"
-              onClick={() => {
-                setSelectedCategory('');
-                setPage(1);
-              }}
+              onClick={() => handleSelectCategory('')}
               className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 selectedCategory === ''
                   ? 'bg-white text-zinc-900 shadow-sm'
@@ -119,10 +170,7 @@ export function StoreCatalog() {
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => {
-                  setSelectedCategory(cat.slug);
-                  setPage(1);
-                }}
+                onClick={() => handleSelectCategory(cat.slug)}
                 className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   selectedCategory === cat.slug
                     ? 'bg-white text-zinc-900 shadow-sm'
@@ -157,9 +205,12 @@ export function StoreCatalog() {
       )}
 
       {loading ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`mt-8 grid gap-6 ${gridColsClass}`}>
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-80 animate-pulse rounded-xl border border-zinc-200 bg-zinc-100" />
+            <div
+              key={idx}
+              className="h-80 animate-pulse rounded-xl border border-zinc-200 bg-zinc-100"
+            />
           ))}
         </div>
       ) : products.length === 0 ? (
@@ -169,14 +220,14 @@ export function StoreCatalog() {
       ) : (
         <>
           <motion.div
-            key={`${storeSlug}-${selectedCategory}-${page}-${sort}`}
+            key={`${storeSlug}-${selectedCategory}-${page}-${sort}-${columns}`}
             initial="hidden"
             animate="visible"
             variants={{
               hidden: {},
-              visible: { transition: { staggerChildren: 0.06 } },
+              visible: { transition: { staggerChildren: 0.05 } },
             }}
-            className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+            className={`mt-8 grid gap-6 ${gridColsClass}`}
           >
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />

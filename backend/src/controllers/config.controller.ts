@@ -5,6 +5,11 @@ import { prisma } from '../config/prisma';
 import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
+import {
+  homeSectionsArrayValidator,
+  resolveStoreHomeSections,
+  THEME_PRESETS,
+} from '../utils/homeSections';
 
 const hexColorSchema = z
   .string()
@@ -31,6 +36,16 @@ export const updateAdminStoreConfigSchema = z.object({
   heroBannerUrl: httpUrlSchema.nullable().optional(),
   heroTitle: z.string().trim().max(200).nullable().optional(),
   heroSubtitle: z.string().trim().max(400).nullable().optional(),
+  primaryColor: hexColorSchema.optional(),
+  secondaryColor: hexColorSchema.optional(),
+  accentColor: hexColorSchema.optional(),
+  backgroundColor: hexColorSchema.optional(),
+  fontFamily: z.string().trim().max(50).optional(),
+  cardStyle: z.enum(['minimal', 'elevated', 'editorial']).optional(),
+  borderRadius: z.enum(['sharp', 'rounded', 'pill']).optional(),
+  themePreset: z.enum(THEME_PRESETS).optional(),
+  freeShippingThreshold: z.coerce.number().min(0).nullable().optional(),
+  homeSections: homeSectionsArrayValidator.nullable().optional(),
   announcementText: z.string().trim().max(240).nullable().optional(),
   announcementBgColor: hexColorSchema.optional(),
   whatsappNumber: z.string().trim().max(30).nullable().optional(),
@@ -72,6 +87,12 @@ export const getPublicConfig = asyncHandler(async (req: StoreRequest, res: Respo
       announcementBgColor: store.announcementBgColor,
       cardStyle: store.cardStyle,
       borderRadius: store.borderRadius,
+      themePreset: store.themePreset ?? 'minimal-luxe',
+      freeShippingThreshold:
+        store.freeShippingThreshold !== null && store.freeShippingThreshold !== undefined
+          ? Number(store.freeShippingThreshold)
+          : null,
+      homeSections: resolveStoreHomeSections(store),
       currency: store.currency,
       whatsappNumber: store.whatsappNumber,
       contactEmail: store.contactEmail,
@@ -84,6 +105,46 @@ export const getPublicConfig = asyncHandler(async (req: StoreRequest, res: Respo
     },
   });
 });
+
+function formatAdminConfigResponse(store: any) {
+  return {
+    id: store.id,
+    name: store.name,
+    slug: store.slug,
+    customDomain: store.customDomain,
+    businessType: store.businessType ?? 'general',
+    variantSchema: store.variantSchema ?? null,
+    currency: store.currency,
+    logoUrl: store.logoUrl,
+    heroBannerUrl: store.heroBannerUrl,
+    heroTitle: store.heroTitle,
+    heroSubtitle: store.heroSubtitle,
+    primaryColor: store.primaryColor,
+    secondaryColor: store.secondaryColor,
+    accentColor: store.accentColor,
+    backgroundColor: store.backgroundColor,
+    fontFamily: store.fontFamily,
+    cardStyle: store.cardStyle,
+    borderRadius: store.borderRadius,
+    themePreset: store.themePreset ?? 'minimal-luxe',
+    freeShippingThreshold:
+      store.freeShippingThreshold !== null && store.freeShippingThreshold !== undefined
+        ? Number(store.freeShippingThreshold)
+        : null,
+    homeSections: resolveStoreHomeSections(store),
+    announcementText: store.announcementText,
+    announcementBgColor: store.announcementBgColor,
+    whatsappNumber: store.whatsappNumber,
+    contactEmail: store.contactEmail,
+    instagramUrl: store.instagramUrl,
+    footerText: store.footerText,
+    bankDetails: store.bankDetails,
+    mercadopagoPublicKey: store.mercadopagoPublicKey,
+    mercadopagoConfigured: Boolean(store.mercadopagoAccessToken),
+    activePaymentMethods: store.activePaymentMethods,
+    updatedAt: store.updatedAt,
+  };
+}
 
 export const getAdminStoreConfig = asyncHandler(async (req: StoreRequest, res: Response) => {
   const storeId = req.targetStoreId ?? req.store?.id;
@@ -98,30 +159,7 @@ export const getAdminStoreConfig = asyncHandler(async (req: StoreRequest, res: R
 
   res.status(200).json({
     success: true,
-    data: {
-      id: store.id,
-      name: store.name,
-      slug: store.slug,
-      customDomain: store.customDomain,
-      businessType: store.businessType ?? 'general',
-      variantSchema: store.variantSchema ?? null,
-      currency: store.currency,
-      logoUrl: store.logoUrl,
-      heroBannerUrl: store.heroBannerUrl,
-      heroTitle: store.heroTitle,
-      heroSubtitle: store.heroSubtitle,
-      announcementText: store.announcementText,
-      announcementBgColor: store.announcementBgColor,
-      whatsappNumber: store.whatsappNumber,
-      contactEmail: store.contactEmail,
-      instagramUrl: store.instagramUrl,
-      footerText: store.footerText,
-      bankDetails: store.bankDetails,
-      mercadopagoPublicKey: store.mercadopagoPublicKey,
-      mercadopagoConfigured: Boolean(store.mercadopagoAccessToken),
-      activePaymentMethods: store.activePaymentMethods,
-      updatedAt: store.updatedAt,
-    },
+    data: formatAdminConfigResponse(store),
   });
 });
 
@@ -136,9 +174,8 @@ export const updateAdminStoreConfig = asyncHandler(async (req: StoreRequest, res
     throw new AppError(404, 'Tienda no encontrada', 'STORE_NOT_FOUND');
   }
 
-  const { bankDetails, mercadopagoAccessToken, ...rest } = req.body as z.infer<
-    typeof updateAdminStoreConfigSchema
-  >;
+  const { bankDetails, mercadopagoAccessToken, homeSections, freeShippingThreshold, ...rest } =
+    req.body as z.infer<typeof updateAdminStoreConfigSchema>;
 
   const bankDetailsValue: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined =
     bankDetails === undefined
@@ -147,9 +184,25 @@ export const updateAdminStoreConfig = asyncHandler(async (req: StoreRequest, res
         ? Prisma.JsonNull
         : (bankDetails as Prisma.InputJsonValue);
 
+  const homeSectionsValue: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined =
+    homeSections === undefined
+      ? undefined
+      : homeSections === null
+        ? Prisma.JsonNull
+        : (homeSections as unknown as Prisma.InputJsonValue);
+
+  const freeShippingValue =
+    freeShippingThreshold === undefined
+      ? undefined
+      : freeShippingThreshold === null || freeShippingThreshold <= 0
+        ? null
+        : new Prisma.Decimal(freeShippingThreshold.toFixed(2));
+
   const data: Prisma.StoreUpdateInput = {
     ...rest,
     ...(bankDetailsValue !== undefined ? { bankDetails: bankDetailsValue } : {}),
+    ...(homeSectionsValue !== undefined ? { homeSections: homeSectionsValue } : {}),
+    ...(freeShippingValue !== undefined ? { freeShippingThreshold: freeShippingValue } : {}),
     ...(mercadopagoAccessToken !== undefined && mercadopagoAccessToken !== ''
       ? { mercadopagoAccessToken }
       : {}),
@@ -163,25 +216,6 @@ export const updateAdminStoreConfig = asyncHandler(async (req: StoreRequest, res
 
   res.status(200).json({
     success: true,
-    data: {
-      id: updated.id,
-      name: updated.name,
-      slug: updated.slug,
-      logoUrl: updated.logoUrl,
-      heroBannerUrl: updated.heroBannerUrl,
-      heroTitle: updated.heroTitle,
-      heroSubtitle: updated.heroSubtitle,
-      announcementText: updated.announcementText,
-      announcementBgColor: updated.announcementBgColor,
-      whatsappNumber: updated.whatsappNumber,
-      contactEmail: updated.contactEmail,
-      instagramUrl: updated.instagramUrl,
-      footerText: updated.footerText,
-      bankDetails: updated.bankDetails,
-      mercadopagoPublicKey: updated.mercadopagoPublicKey,
-      mercadopagoConfigured: Boolean(updated.mercadopagoAccessToken),
-      activePaymentMethods: updated.activePaymentMethods,
-      updatedAt: updated.updatedAt,
-    },
+    data: formatAdminConfigResponse(updated),
   });
 });

@@ -156,8 +156,16 @@ export const createOrder = asyncHandler(async (req: StoreRequest, res: Response)
       appliedCouponCode = coupon.code;
     }
 
-    const shippingCost = shippingZone.cost;
-    const total = subtotal.minus(discountAmount).plus(shippingCost);
+    const freeThreshold =
+      store.freeShippingThreshold !== null && store.freeShippingThreshold !== undefined
+        ? new Prisma.Decimal(store.freeShippingThreshold)
+        : null;
+    const netSubtotal = subtotal.minus(discountAmount);
+    const qualifiesFreeShipping =
+      freeThreshold !== null && freeThreshold.gt(0) && netSubtotal.gte(freeThreshold);
+
+    const shippingCost = qualifiesFreeShipping ? new Prisma.Decimal(0) : shippingZone.cost;
+    const total = netSubtotal.plus(shippingCost);
 
     const order = await tx.order.create({
       data: {

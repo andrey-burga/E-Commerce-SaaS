@@ -12,6 +12,11 @@ import {
   BusinessType,
   variantSchemaListValidator,
 } from '../utils/businessPresets';
+import {
+  homeSectionsArrayValidator,
+  resolveStoreHomeSections,
+  THEME_PRESETS,
+} from '../utils/homeSections';
 import { hashPassword } from '../utils/password';
 
 const hexColorSchema = z
@@ -51,6 +56,9 @@ export const createStoreSchema = z.object({
   announcementBgColor: hexColorSchema.default('#0F172A'),
   cardStyle: z.enum(['minimal', 'elevated', 'editorial']).default('elevated'),
   borderRadius: z.enum(['sharp', 'rounded', 'pill']).default('rounded'),
+  themePreset: z.enum(THEME_PRESETS).default('minimal-luxe'),
+  freeShippingThreshold: z.coerce.number().min(0).nullable().optional(),
+  homeSections: homeSectionsArrayValidator.nullable().optional(),
   currency: z.string().trim().max(10).default('COP'),
   whatsappNumber: z.string().trim().max(30).nullable().optional(),
   contactEmail: z.string().trim().email().max(255).nullable().optional(),
@@ -261,6 +269,17 @@ export const createStore = asyncHandler(async (req: StoreRequest, res: Response)
         announcementBgColor: storePayload.announcementBgColor ?? '#0F172A',
         cardStyle: storePayload.cardStyle ?? 'elevated',
         borderRadius: storePayload.borderRadius ?? 'rounded',
+        themePreset: storePayload.themePreset ?? 'minimal-luxe',
+        freeShippingThreshold:
+          storePayload.freeShippingThreshold !== undefined &&
+          storePayload.freeShippingThreshold !== null &&
+          storePayload.freeShippingThreshold > 0
+            ? new Prisma.Decimal(storePayload.freeShippingThreshold.toFixed(2))
+            : null,
+        homeSections:
+          storePayload.homeSections === undefined || storePayload.homeSections === null
+            ? Prisma.JsonNull
+            : (storePayload.homeSections as unknown as Prisma.InputJsonValue),
         currency: storePayload.currency ?? 'COP',
         whatsappNumber: storePayload.whatsappNumber ?? null,
         contactEmail: storePayload.contactEmail ?? null,
@@ -352,6 +371,12 @@ export const cloneStore = asyncHandler(async (req: StoreRequest, res: Response) 
         announcementBgColor: source.announcementBgColor,
         cardStyle: source.cardStyle,
         borderRadius: source.borderRadius,
+        themePreset: source.themePreset,
+        freeShippingThreshold: source.freeShippingThreshold,
+        homeSections:
+          source.homeSections === null || source.homeSections === undefined
+            ? Prisma.JsonNull
+            : (source.homeSections as Prisma.InputJsonValue),
         currency: source.currency,
         whatsappNumber: source.whatsappNumber,
         contactEmail: source.contactEmail,
@@ -419,6 +444,11 @@ export const getStoreDetail = asyncHandler(async (req: StoreRequest, res: Respon
     success: true,
     data: {
       ...store,
+      freeShippingThreshold:
+        store.freeShippingThreshold !== null && store.freeShippingThreshold !== undefined
+          ? Number(store.freeShippingThreshold)
+          : null,
+      homeSections: resolveStoreHomeSections(store),
       mercadopagoConfigured: Boolean(store.mercadopagoAccessToken),
       admins,
     },
@@ -433,6 +463,8 @@ export const updateStore = asyncHandler(async (req: StoreRequest, res: Response)
     adminFullName: _af,
     bankDetails,
     variantSchema,
+    homeSections,
+    freeShippingThreshold,
     ...payload
   } = req.body as z.infer<typeof updateStoreSchema>;
 
@@ -462,16 +494,42 @@ export const updateStore = asyncHandler(async (req: StoreRequest, res: Response)
         ? Prisma.JsonNull
         : (variantSchema as unknown as Prisma.InputJsonValue);
 
+  const homeSectionsValue: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined =
+    homeSections === undefined
+      ? undefined
+      : homeSections === null
+        ? Prisma.JsonNull
+        : (homeSections as unknown as Prisma.InputJsonValue);
+
+  const freeShippingValue =
+    freeShippingThreshold === undefined
+      ? undefined
+      : freeShippingThreshold === null || freeShippingThreshold <= 0
+        ? null
+        : new Prisma.Decimal(freeShippingThreshold.toFixed(2));
+
   const updated = await prisma.store.update({
     where: { id: storeId },
     data: {
       ...payload,
       ...(bankDetailsValue !== undefined ? { bankDetails: bankDetailsValue } : {}),
       ...(variantSchemaValue !== undefined ? { variantSchema: variantSchemaValue } : {}),
+      ...(homeSectionsValue !== undefined ? { homeSections: homeSectionsValue } : {}),
+      ...(freeShippingValue !== undefined ? { freeShippingThreshold: freeShippingValue } : {}),
     },
   });
 
-  res.status(200).json({ success: true, data: updated });
+  res.status(200).json({
+    success: true,
+    data: {
+      ...updated,
+      freeShippingThreshold:
+        updated.freeShippingThreshold !== null && updated.freeShippingThreshold !== undefined
+          ? Number(updated.freeShippingThreshold)
+          : null,
+      homeSections: resolveStoreHomeSections(updated),
+    },
+  });
 });
 
 export const deleteStore = asyncHandler(async (req: StoreRequest, res: Response) => {

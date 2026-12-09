@@ -3,11 +3,13 @@ import {
   BusinessType,
   Category,
   DiscountType,
+  HomeSection,
   OrderAuditEntry,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
   ShippingZone,
+  ThemePresetId,
   VariantAttribute,
 } from './store';
 
@@ -159,6 +161,16 @@ export interface AdminStoreConfig {
   heroBannerUrl: string | null;
   heroTitle: string | null;
   heroSubtitle: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  fontFamily: string;
+  cardStyle: 'minimal' | 'elevated' | 'editorial';
+  borderRadius: 'sharp' | 'rounded' | 'pill';
+  themePreset: ThemePresetId;
+  freeShippingThreshold: number | null;
+  homeSections: HomeSection[];
   announcementText: string | null;
   announcementBgColor: string;
   whatsappNumber: string | null;

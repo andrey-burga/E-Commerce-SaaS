@@ -6,6 +6,10 @@
   --color-primary: #0F172A;
   --color-secondary: #334155;
   --color-accent: #2563EB;
+  --color-bg: #FAFAF9;
+  --font-display: var(--font-jakarta), sans-serif;
+  --font-sans: var(--font-jakarta), sans-serif;
+  --font-family: var(--font-jakarta), sans-serif;
 }
 
 body {

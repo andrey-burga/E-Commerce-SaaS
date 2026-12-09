@@ -11,11 +11,11 @@ import {
   ExternalLink,
   Image as ImageIcon,
   Layers,
+  LayoutTemplate,
   Monitor,
   Palette,
   Plus,
   Save,
-  ShoppingBag,
   Smartphone,
   Sparkles,
   Trash2,
@@ -25,7 +25,13 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, sanitizeHttpUrl } from '@/lib/api';
 import { BUSINESS_PRESETS } from '@/lib/businessPresets';
-import { BusinessType, VariantAttribute } from '@/types/store';
+import { getDefaultHomeSectionsClient } from '@/lib/themePresets';
+import {
+  PageBuilderDesignState,
+  StorePageBuilderPanel,
+} from '@/components/admin/StorePageBuilderPanel';
+import { StoreLivePreview } from '@/components/admin/StoreLivePreview';
+import { BusinessType, HomeSection, ThemePresetId, VariantAttribute } from '@/types/store';
 
 interface StoreAdmin {
   id: string;
@@ -52,6 +58,9 @@ interface StoreDetailData {
   isActive: boolean;
   businessType: BusinessType;
   variantSchema: VariantAttribute[];
+  themePreset: ThemePresetId;
+  freeShippingThreshold: number | null;
+  homeSections: HomeSection[];
   logoUrl: string | null;
   faviconUrl: string | null;
   heroBannerUrl: string | null;
@@ -107,7 +116,9 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'brand' | 'verticals' | 'colors' | 'payments' | 'contact' | 'admins'>('brand');
+  const [activeTab, setActiveTab] = useState<
+    'builder' | 'brand' | 'verticals' | 'colors' | 'payments' | 'contact' | 'admins'
+  >('builder');
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -131,9 +142,26 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
       });
       const bType = (data.businessType as BusinessType) || 'general';
       const preset = BUSINESS_PRESETS.find((p) => p.id === bType) ?? BUSINESS_PRESETS[4];
+      const themePreset = (data.themePreset as ThemePresetId) || 'minimal-luxe';
+      const resolvedSections =
+        Array.isArray(data.homeSections) && data.homeSections.length > 0
+          ? data.homeSections
+          : getDefaultHomeSectionsClient({
+              storeName: data.name,
+              heroTitle: data.heroTitle,
+              heroSubtitle: data.heroSubtitle,
+              heroBannerUrl: data.heroBannerUrl,
+              themePreset,
+            });
       setFormData({
         ...data,
         businessType: bType,
+        themePreset,
+        freeShippingThreshold:
+          data.freeShippingThreshold != null && Number.isFinite(Number(data.freeShippingThreshold))
+            ? Number(data.freeShippingThreshold)
+            : null,
+        homeSections: resolvedSections,
         variantSchema: Array.isArray(data.variantSchema)
           ? data.variantSchema
           : preset.defaultVariants.map((v) => ({ name: v.name, options: [...v.options] })),
@@ -195,6 +223,28 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
     }
   }
 
+  async function handleSectionAssetUpload(file: File): Promise<string | null> {
+    if (!token) return null;
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'branding');
+      const res = await apiFetch<{ url: string }>('/api/upload/admin?folder=branding', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      return res?.url ?? null;
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Error al subir imagen');
+      return null;
+    }
+  }
+
+  function handleDesignPatch(patch: Partial<PageBuilderDesignState>) {
+    setFormData((prev) => (prev ? { ...prev, ...patch } : prev));
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!token || !formData) return;
@@ -224,6 +274,9 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
           announcementBgColor: formData.announcementBgColor || '#0F172A',
           cardStyle: formData.cardStyle,
           borderRadius: formData.borderRadius,
+          themePreset: formData.themePreset,
+          freeShippingThreshold: formData.freeShippingThreshold,
+          homeSections: formData.homeSections,
           currency: formData.currency,
           whatsappNumber: formData.whatsappNumber || null,
           contactEmail: formData.contactEmail || null,
@@ -286,28 +339,8 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
   const logo = sanitizeHttpUrl(formData.logoUrl);
   const heroBanner = sanitizeHttpUrl(formData.heroBannerUrl);
 
-  const cardRadClass =
-    formData.borderRadius === 'sharp'
-      ? 'rounded-none'
-      : formData.borderRadius === 'pill'
-        ? 'rounded-3xl'
-        : 'rounded-xl';
-
-  const btnRadClass =
-    formData.borderRadius === 'sharp'
-      ? 'rounded-none'
-      : formData.borderRadius === 'pill'
-        ? 'rounded-full'
-        : 'rounded-lg';
-
-  const cardStyleClass =
-    formData.cardStyle === 'minimal'
-      ? 'border border-zinc-200/80 shadow-none'
-      : formData.cardStyle === 'editorial'
-        ? 'border border-zinc-900/15 shadow-md'
-        : 'border border-zinc-200 shadow-lg';
-
   const TABS = [
+    { id: 'builder', label: 'Diseño y Secciones', icon: LayoutTemplate },
     { id: 'brand', label: 'Identidad & Marca', icon: Building2 },
     { id: 'verticals', label: 'Rubro & Atributos', icon: Layers },
     { id: 'colors', label: 'Colores & Tema', icon: Palette },
@@ -317,116 +350,23 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
   ] as const;
 
   const previewContent = (
-    <div
-      className="flex flex-col overflow-hidden"
-      style={{
-        backgroundColor: formData.backgroundColor || '#FAFAF9',
-        fontFamily: `${formData.fontFamily}, sans-serif`,
-      }}
-    >
-      {/* Announcement Bar Preview */}
-      {formData.announcementText?.trim() && (
-        <div
-          className="px-3 py-1.5 text-center text-[10px] font-medium text-white"
-          style={{ backgroundColor: formData.announcementBgColor || formData.primaryColor }}
-        >
-          ✨ {formData.announcementText}
-        </div>
-      )}
-
-      {/* Mini Navbar */}
-      <div className="flex items-center justify-between border-b border-zinc-200/80 bg-white/95 px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          {logo ? (
-            <img src={logo} alt="Logo" className="h-6 w-6 rounded object-contain bg-white p-0.5" />
-          ) : (
-            <div
-              className="h-6 w-6 rounded flex items-center justify-center text-white font-bold text-[10px]"
-              style={{ backgroundColor: formData.primaryColor }}
-            >
-              {formData.name.charAt(0)}
-            </div>
-          )}
-          <span className="font-display text-xs font-bold" style={{ color: formData.primaryColor }}>
-            {formData.name}
-          </span>
-        </div>
-        <div
-          className={`${btnRadClass} px-2.5 py-1 text-[10px] font-semibold text-white`}
-          style={{ backgroundColor: formData.primaryColor }}
-        >
-          Bolsa (2)
-        </div>
-      </div>
-
-      {/* Mini Hero */}
-      <div
-        className="relative px-5 py-7 text-white"
-        style={{
-          backgroundColor: formData.primaryColor,
-          backgroundImage: heroBanner
-            ? `linear-gradient(120deg, rgba(15,23,42,0.82), rgba(15,23,42,0.55)), url(${heroBanner})`
-            : undefined,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
-      >
-        <p className="text-[9px] font-semibold uppercase tracking-widest text-white/70">
-          Tienda Oficial · {formData.name}
-        </p>
-        <h4 className="mt-1 font-display text-sm font-bold leading-snug">
-          {formData.heroTitle || 'Bienvenido a nuestra tienda'}
-        </h4>
-        <p className="mt-1 text-[10px] text-white/80 line-clamp-2">
-          {formData.heroSubtitle || 'Explora nuestros productos y compra seguro.'}
-        </p>
-        <button
-          type="button"
-          className={`mt-3 ${btnRadClass} px-3.5 py-1.5 text-[10px] font-semibold text-white shadow-sm`}
-          style={{ backgroundColor: formData.accentColor }}
-        >
-          Ver Catálogo →
-        </button>
-      </div>
-
-      {/* Mini Product Grid Preview */}
-      <div className={`p-4 grid gap-3 ${previewMode === 'desktop' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        {[
-          { name: 'Edición Signature', cat: 'Colección', price: '$149.000' },
-          { name: 'Esencial Pro', cat: 'Destacado', price: '$219.000' },
-        ]
-          .slice(0, previewMode === 'desktop' ? 2 : 1)
-          .map((item, idx) => (
-            <div key={idx} className={`bg-white overflow-hidden ${cardRadClass} ${cardStyleClass}`}>
-              <div
-                className={`${
-                  formData.cardStyle === 'editorial' ? 'aspect-square' : 'aspect-[4/3]'
-                } w-full bg-zinc-100 flex items-center justify-center text-zinc-300`}
-              >
-                <ShoppingBag className="h-7 w-7" />
-              </div>
-              <div className="p-3 space-y-2">
-                <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-400">
-                  {item.cat}
-                </div>
-                <div className="text-xs font-bold text-zinc-900">{item.name}</div>
-                <div className="flex items-center justify-between pt-1.5 border-t border-zinc-100">
-                  <span className="text-xs font-bold tabular-nums text-zinc-900">
-                    {item.price} {formData.currency}
-                  </span>
-                  <button
-                    type="button"
-                    className={`${btnRadClass} px-2.5 py-1 text-[10px] font-semibold text-white`}
-                    style={{ backgroundColor: formData.primaryColor }}
-                  >
-                    Agregar
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-      </div>
-    </div>
+    <StoreLivePreview
+      storeName={formData.name}
+      logoUrl={formData.logoUrl}
+      heroBannerUrl={formData.heroBannerUrl}
+      announcementText={formData.announcementText}
+      announcementBgColor={formData.announcementBgColor}
+      primaryColor={formData.primaryColor}
+      secondaryColor={formData.secondaryColor}
+      accentColor={formData.accentColor}
+      backgroundColor={formData.backgroundColor}
+      fontFamily={formData.fontFamily}
+      cardStyle={formData.cardStyle}
+      borderRadius={formData.borderRadius}
+      currency={formData.currency}
+      homeSections={formData.homeSections}
+      previewMode={previewMode}
+    />
   );
 
   return (
@@ -549,6 +489,30 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.18 }}
             >
+              {activeTab === 'builder' && (
+                <StorePageBuilderPanel
+                  value={{
+                    storeName: formData.name,
+                    themePreset: formData.themePreset,
+                    primaryColor: formData.primaryColor,
+                    secondaryColor: formData.secondaryColor,
+                    accentColor: formData.accentColor,
+                    backgroundColor: formData.backgroundColor,
+                    announcementBgColor: formData.announcementBgColor,
+                    fontFamily: formData.fontFamily,
+                    cardStyle: formData.cardStyle,
+                    borderRadius: formData.borderRadius,
+                    freeShippingThreshold: formData.freeShippingThreshold,
+                    heroTitle: formData.heroTitle,
+                    heroSubtitle: formData.heroSubtitle,
+                    heroBannerUrl: formData.heroBannerUrl,
+                    homeSections: formData.homeSections,
+                  }}
+                  onChange={handleDesignPatch}
+                  onUploadImage={handleSectionAssetUpload}
+                />
+              )}
+
               {activeTab === 'brand' && (
                 <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs space-y-6">
                   <h3 className="font-display text-base font-bold text-zinc-900">

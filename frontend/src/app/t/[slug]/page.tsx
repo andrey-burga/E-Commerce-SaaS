@@ -1,11 +1,5 @@
-import { StoreCatalog } from '@/components/StoreCatalog';
-import { StoreHero } from '@/components/StoreHero';
+import { StoreModularHome } from '@/components/store/StoreModularHome';
 
 export default function StoreHomePage() {
-  return (
-    <>
-      <StoreHero />
-      <StoreCatalog />
-    </>
-  );
+  return <StoreModularHome />;
 }

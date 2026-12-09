@@ -27,7 +27,12 @@ export const listPublicCategories = asyncHandler(async (req: StoreRequest, res: 
   const categories = await prisma.category.findMany({
     where: { storeId, isActive: true },
     orderBy: { name: 'asc' },
-    select: { id: true, name: true, slug: true },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      _count: { select: { products: { where: { isActive: true } } } },
+    },
   });
 
   res.status(200).json({ success: true, data: categories });

@@ -4,6 +4,7 @@ import { AnnouncementBar } from '@/components/AnnouncementBar';
 import { CartDrawer } from '@/components/CartDrawer';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
+import { FloatingWhatsAppButton } from './FloatingWhatsAppButton';
 
 export function StoreShell({ children }: { children: React.ReactNode }) {
   return (
@@ -19,6 +20,7 @@ export function StoreShell({ children }: { children: React.ReactNode }) {
       <main className="flex-1">{children}</main>
       <Footer />
       <CartDrawer />
+      <FloatingWhatsAppButton />
     </div>
   );
 }

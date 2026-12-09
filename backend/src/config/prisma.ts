@@ -77,8 +77,11 @@ function createInMemoryPrisma(): PrismaClient {
         fontFamily: 'Plus Jakarta Sans',
         announcementText: 'Envío gratis en Colombia por compras superiores a $250.000',
         announcementBgColor: '#0F172A',
-        cardStyle: 'elevated',
+        cardStyle: 'minimal',
         borderRadius: 'rounded',
+        themePreset: 'tech-modern',
+        freeShippingThreshold: new Prisma.Decimal('250000.00') as Prisma.Decimal | null,
+        homeSections: null as Prisma.JsonValue | null,
         currency: 'COP',
         whatsappNumber: '+573001234567',
         contactEmail: 'contacto@atelierstore.com',
@@ -123,6 +126,9 @@ function createInMemoryPrisma(): PrismaClient {
         announcementBgColor: '#F59E0B',
         cardStyle: 'editorial',
         borderRadius: 'sharp',
+        themePreset: 'street-bold',
+        freeShippingThreshold: null as Prisma.Decimal | null,
+        homeSections: null as Prisma.JsonValue | null,
         currency: 'COP',
         whatsappNumber: '+573119876543',
         contactEmail: 'hola@urbanstyle.co',
@@ -602,6 +608,15 @@ function createInMemoryPrisma(): PrismaClient {
           announcementBgColor: data.announcementBgColor ?? '#0F172A',
           cardStyle: data.cardStyle ?? 'elevated',
           borderRadius: data.borderRadius ?? 'rounded',
+          themePreset: data.themePreset ?? 'minimal-luxe',
+          freeShippingThreshold:
+            data.freeShippingThreshold === undefined || data.freeShippingThreshold === null
+              ? null
+              : data.freeShippingThreshold instanceof Prisma.Decimal
+                ? data.freeShippingThreshold
+                : new Prisma.Decimal(data.freeShippingThreshold),
+          homeSections:
+            data.homeSections === Prisma.JsonNull ? null : (data.homeSections ?? null),
           currency: data.currency ?? 'COP',
           whatsappNumber: data.whatsappNumber ?? null,
           contactEmail: data.contactEmail ?? null,
@@ -625,6 +640,7 @@ function createInMemoryPrisma(): PrismaClient {
         Object.assign(found, data, {
           ...(data.bankDetails === Prisma.JsonNull ? { bankDetails: null } : {}),
           ...(data.variantSchema === Prisma.JsonNull ? { variantSchema: null } : {}),
+          ...(data.homeSections === Prisma.JsonNull ? { homeSections: null } : {}),
           updatedAt: new Date(),
         });
         return { ...found };
@@ -736,9 +752,13 @@ function createInMemoryPrisma(): PrismaClient {
         );
         return list.map((c) => {
           const out = applySelect(c, select);
-          if (include?._count?.select?.products) {
+          const countConfig = include?._count?.select?.products ?? select?._count?.select?.products;
+          if (countConfig) {
+            const onlyActive = typeof countConfig === 'object' && countConfig?.where?.isActive === true;
             out._count = {
-              products: store.products.filter((p) => p.categoryId === c.id).length,
+              products: store.products.filter(
+                (p) => p.categoryId === c.id && (!onlyActive || p.isActive)
+              ).length,
             };
           }
           return out;

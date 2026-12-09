@@ -3,6 +3,62 @@ export type PaymentStatus = 'PENDING' | 'PROOF_UPLOADED' | 'APPROVED' | 'REJECTE
 export type OrderStatus = 'NEW' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
 export type BusinessType = 'fashion' | 'footwear' | 'electronics' | 'food' | 'general';
 export type DiscountType = 'PERCENTAGE' | 'FIXED';
+export type ThemePresetId = 'minimal-luxe' | 'editorial-fashion' | 'street-bold' | 'tech-modern';
+
+export type HomeSectionType =
+  | 'hero'
+  | 'categories_grid'
+  | 'featured_products'
+  | 'promo_banner'
+  | 'trust_badges'
+  | 'testimonials'
+  | 'faq_store';
+
+export type HeroVariant = 'centered-overlay' | 'split-editorial' | 'minimal-banner';
+
+export interface TrustBadgeItem {
+  id: string;
+  icon: 'truck' | 'shield' | 'headphones' | 'award' | 'sparkles' | 'clock';
+  title: string;
+  description: string;
+}
+
+export interface TestimonialItem {
+  id: string;
+  name: string;
+  role: string;
+  rating: number;
+  comment: string;
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface HomeSection {
+  id: string;
+  type: HomeSectionType;
+  enabled: boolean;
+  order: number;
+  settings: {
+    variant?: HeroVariant;
+    badge?: string;
+    title?: string;
+    subtitle?: string;
+    imageUrl?: string | null;
+    primaryCtaLabel?: string;
+    primaryCtaHref?: string;
+    secondaryCtaLabel?: string;
+    secondaryCtaHref?: string;
+    buttonLabel?: string;
+    buttonHref?: string;
+    countdownDate?: string | null;
+    columns?: number;
+    items?: Array<TrustBadgeItem | TestimonialItem | FaqItem>;
+  };
+}
 
 export interface VariantAttribute {
   name: string;
@@ -26,6 +82,9 @@ export interface StoreConfigPublic {
   isActive?: boolean;
   businessType?: BusinessType;
   variantSchema?: VariantAttribute[] | null;
+  themePreset?: ThemePresetId;
+  freeShippingThreshold?: number | null;
+  homeSections?: HomeSection[] | null;
   storeName: string;
   logoUrl: string | null;
   faviconUrl?: string | null;
@@ -56,6 +115,7 @@ export interface Category {
   id: string;
   name: string;
   slug: string;
+  _count?: { products: number };
 }
 
 export interface Product {

@@ -17,8 +17,7 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react';
-import { StoreCatalog } from '@/components/StoreCatalog';
-import { StoreHero } from '@/components/StoreHero';
+import { StoreModularHome } from '@/components/store/StoreModularHome';
 import { StoreShell } from '@/components/store/StoreShell';
 import { useStore } from '@/context/StoreContext';
 
@@ -116,8 +115,7 @@ export default function SaaSCommercialLanding() {
   if (showStorefront) {
     return (
       <StoreShell>
-        <StoreHero />
-        <StoreCatalog />
+        <StoreModularHome />
       </StoreShell>
     );
   }

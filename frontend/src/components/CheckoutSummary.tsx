@@ -44,9 +44,16 @@ export function CheckoutSummary({
   onRemoveCoupon,
 }: CheckoutSummaryProps) {
   const { config } = useStore();
-  const shippingCost = selectedZone ? Number(selectedZone.cost) : 0;
   const discountAmount = appliedCoupon ? Math.min(subtotal, appliedCoupon.discountAmount) : 0;
-  const total = Math.max(0, subtotal - discountAmount) + shippingCost;
+  const netSubtotal = Math.max(0, subtotal - discountAmount);
+  const freeThreshold = Number(config.freeShippingThreshold ?? 0);
+  const qualifiesFreeShipping = freeThreshold > 0 && netSubtotal >= freeThreshold;
+  const shippingCost = qualifiesFreeShipping
+    ? 0
+    : selectedZone
+      ? Number(selectedZone.cost)
+      : 0;
+  const total = netSubtotal + shippingCost;
 
   return (
     <aside className="rounded-lg border border-zinc-200 bg-white p-6 lg:col-span-5 lg:sticky lg:top-24 space-y-5">
@@ -81,9 +88,11 @@ export function CheckoutSummary({
               <Tag className="h-3.5 w-3.5" />
               <span>{appliedCoupon.code}</span>
               <span className="font-normal text-emerald-700">
-                ({appliedCoupon.discountType === 'PERCENTAGE'
+                (
+                {appliedCoupon.discountType === 'PERCENTAGE'
                   ? `-${appliedCoupon.value}%`
-                  : `-${formatCurrency(appliedCoupon.value, config.currency)}`})
+                  : `-${formatCurrency(appliedCoupon.value, config.currency)}`}
+                )
               </span>
             </div>
             <button
@@ -125,12 +134,18 @@ export function CheckoutSummary({
         {discountAmount > 0 && (
           <div className="flex justify-between text-emerald-700 font-medium">
             <span>Descuento ({appliedCoupon?.code})</span>
-            <span className="tabular-nums">-{formatCurrency(discountAmount, config.currency)}</span>
+            <span className="tabular-nums">
+              -{formatCurrency(discountAmount, config.currency)}
+            </span>
           </div>
         )}
         <div className="flex justify-between text-zinc-600">
           <span>Envío {selectedZone ? `(${selectedZone.estimatedDays})` : ''}</span>
-          <span className="tabular-nums">{formatCurrency(shippingCost, config.currency)}</span>
+          {qualifiesFreeShipping ? (
+            <span className="font-semibold text-emerald-700">Gratis</span>
+          ) : (
+            <span className="tabular-nums">{formatCurrency(shippingCost, config.currency)}</span>
+          )}
         </div>
         <div className="flex justify-between border-t border-zinc-200 pt-3 text-base font-bold text-zinc-900">
           <span>Total</span>

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Minus, PartyPopper, Plus, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useStore } from '@/context/StoreContext';
 import { formatCurrency } from '@/lib/api';
@@ -25,6 +25,13 @@ export function CartDrawer() {
 
   const buildProductHref = (slug: string) =>
     basePath ? `${basePath}/producto/${slug}` : `/producto/${slug}`;
+
+  const threshold = Number(config.freeShippingThreshold ?? 0);
+  const hasThreshold = threshold > 0;
+  const remainingForFreeShipping = hasThreshold ? Math.max(0, threshold - subtotal) : 0;
+  const shippingProgress = hasThreshold
+    ? Math.min(100, Math.round((subtotal / threshold) * 100))
+    : 0;
 
   return (
     <AnimatePresence>
@@ -62,6 +69,50 @@ export function CartDrawer() {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
+
+            {/* Free Shipping Progress Bar at Top of CartDrawer */}
+            {hasThreshold && (
+              <div className="border-b border-zinc-200 bg-zinc-50/80 px-6 py-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs text-zinc-700">
+                  {remainingForFreeShipping > 0 ? (
+                    <>
+                      <Truck className="h-4 w-4 shrink-0 text-zinc-600" aria-hidden="true" />
+                      <span>
+                        Agrega{' '}
+                        <strong className="font-mono tabular-nums text-zinc-950">
+                          {formatCurrency(remainingForFreeShipping, config.currency)}
+                        </strong>{' '}
+                        más para desbloquear <strong className="text-zinc-950">Envío Gratis</strong>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <PartyPopper
+                        className="h-4 w-4 shrink-0 text-emerald-600"
+                        aria-hidden="true"
+                      />
+                      <span className="font-medium text-emerald-800">
+                        ¡Felicidades! Tu pedido tiene <strong>Envío Gratis</strong>
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${shippingProgress}%` }}
+                    transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                    className="h-full rounded-full"
+                    style={{
+                      backgroundColor:
+                        remainingForFreeShipping === 0
+                          ? '#059669'
+                          : config.accentColor || config.primaryColor || '#2563EB',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="flex-1 overflow-y-auto px-6 py-4">
               {items.length === 0 ? (

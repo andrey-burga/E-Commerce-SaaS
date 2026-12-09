@@ -63,6 +63,9 @@ model Store {
   announcementBgColor    String          @default("#0F172A")
   cardStyle              String          @default("elevated")
   borderRadius           String          @default("rounded")
+  themePreset            String          @default("minimal-luxe")
+  freeShippingThreshold  Decimal?        @db.Decimal(12, 2)
+  homeSections           Json?
 
   // Commercial & Contact
   currency               String          @default("COP")
