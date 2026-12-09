@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { productSpecsValidator, variantSchemaListValidator } from './businessPresets';
 
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const httpUrlSchema = z
@@ -31,6 +32,8 @@ export const createProductSchema = z.object({
   compareAtPrice: z.coerce.number().positive().nullable().optional(),
   stock: z.coerce.number().int().min(0).default(0),
   images: z.array(httpUrlSchema).max(10).default([]),
+  variants: variantSchemaListValidator.nullable().optional(),
+  specs: productSpecsValidator.nullable().optional(),
   categoryId: z.string().uuid('Categoría inválida'),
   isActive: z.boolean().default(true),
 });
@@ -39,3 +42,7 @@ export const updateProductSchema = createProductSchema.partial().refine(
   (data) => Object.keys(data).length > 0,
   'Debe enviar al menos un campo para actualizar'
 );
+
+export const updateProductStockSchema = z.object({
+  stock: z.coerce.number().int().min(0, 'El stock no puede ser negativo').max(100000),
+});

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import {
+  DiscountType,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -59,6 +60,11 @@ function createInMemoryPrisma(): PrismaClient {
         slug: 'default',
         customDomain: null as string | null,
         isActive: true,
+        businessType: 'electronics',
+        variantSchema: [
+          { name: 'Capacidad', options: ['128 GB', '256 GB', '512 GB'] },
+          { name: 'Color', options: ['Negro', 'Plata'] },
+        ] as Prisma.JsonValue | null,
         logoUrl: null as string | null,
         faviconUrl: null as string | null,
         heroBannerUrl: null as string | null,
@@ -98,6 +104,11 @@ function createInMemoryPrisma(): PrismaClient {
         slug: 'urban-style',
         customDomain: null as string | null,
         isActive: true,
+        businessType: 'fashion',
+        variantSchema: [
+          { name: 'Talla', options: ['XS', 'S', 'M', 'L', 'XL'] },
+          { name: 'Color', options: ['Negro', 'Blanco', 'Gris'] },
+        ] as Prisma.JsonValue | null,
         logoUrl: null as string | null,
         faviconUrl: null as string | null,
         heroBannerUrl: null as string | null,
@@ -184,6 +195,15 @@ function createInMemoryPrisma(): PrismaClient {
         compareAtPrice: new Prisma.Decimal('499000.00'),
         stock: 14,
         images: [] as string[],
+        variants: [
+          { name: 'Color', options: ['Negro', 'Plata'] },
+          { name: 'Garantía', options: ['12 meses', '24 meses'] },
+        ] as Prisma.JsonValue | null,
+        specs: {
+          Conectividad: 'Bluetooth 5.3 + USB-C',
+          Autonomía: '40 horas con ANC',
+          Garantía: '12 meses directa',
+        } as Prisma.JsonValue | null,
         categoryId: catAudioId,
         isActive: true,
         createdAt: new Date(now.getTime() - 10000),
@@ -199,6 +219,12 @@ function createInMemoryPrisma(): PrismaClient {
         compareAtPrice: null as Prisma.Decimal | null,
         stock: 9,
         images: [] as string[],
+        variants: [{ name: 'Color', options: ['Negro', 'Plata'] }] as Prisma.JsonValue | null,
+        specs: {
+          Material: 'Aluminio CNC anodizado',
+          Switches: 'Lineales silenciosos Hot-Swap',
+          Layout: '75% ANSI Español',
+        } as Prisma.JsonValue | null,
         categoryId: catDeskId,
         isActive: true,
         createdAt: new Date(now.getTime() - 20000),
@@ -214,6 +240,15 @@ function createInMemoryPrisma(): PrismaClient {
         compareAtPrice: new Prisma.Decimal('260000.00'),
         stock: 25,
         images: [] as string[],
+        variants: [
+          { name: 'Talla', options: ['S', 'M', 'L', 'XL'] },
+          { name: 'Color', options: ['Negro', 'Gris'] },
+        ] as Prisma.JsonValue | null,
+        specs: {
+          Composición: '100% Algodón peinado 450 GSM',
+          Fit: 'Boxy Oversized',
+          Origen: 'Colombia',
+        } as Prisma.JsonValue | null,
         categoryId: catUrbanId,
         isActive: true,
         createdAt: new Date(now.getTime() - 15000),
@@ -229,6 +264,14 @@ function createInMemoryPrisma(): PrismaClient {
         compareAtPrice: null as Prisma.Decimal | null,
         stock: 12,
         images: [] as string[],
+        variants: [
+          { name: 'Talla', options: ['38', '39', '40', '41', '42'] },
+          { name: 'Color', options: ['Blanco', 'Negro'] },
+        ] as Prisma.JsonValue | null,
+        specs: {
+          Exterior: 'Cuero sintético y malla transpirable',
+          Suela: 'EVA ultraligera 4.5 cm',
+        } as Prisma.JsonValue | null,
         categoryId: catSneakersId,
         isActive: true,
         createdAt: new Date(now.getTime() - 25000),
@@ -306,6 +349,8 @@ function createInMemoryPrisma(): PrismaClient {
           } as Prisma.JsonValue | null,
           orderAccessTokenHash: null as string | null,
           subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
+          discountAmount: new Prisma.Decimal('0.00'),
+          couponCode: null as string | null,
           shippingCost: new Prisma.Decimal(tpl.ship.toFixed(2)),
           total: new Prisma.Decimal(total.toFixed(2)),
           paymentMethod: PaymentMethod.TRANSFER,
@@ -320,6 +365,22 @@ function createInMemoryPrisma(): PrismaClient {
         };
       }),
     ],
+    coupons: [
+      {
+        id: '80000000-0000-4000-8000-000000000001',
+        storeId: store1Id,
+        code: 'BIENVENIDO10',
+        discountType: DiscountType.PERCENTAGE,
+        value: new Prisma.Decimal('10.00'),
+        minOrderAmount: new Prisma.Decimal('100000.00') as Prisma.Decimal | null,
+        maxUses: 100 as number | null,
+        usedCount: 2,
+        expiresAt: new Date(now.getTime() + 90 * 86_400_000) as Date | null,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
     orderItems: [
       {
         id: '60000000-0000-4000-8000-000000000001',
@@ -327,6 +388,7 @@ function createInMemoryPrisma(): PrismaClient {
         productId: '40000000-0000-4000-8000-000000000001',
         quantity: 1,
         unitPrice: new Prisma.Decimal('429000.00'),
+        selectedOptions: { Color: 'Negro', Garantía: '12 meses' } as Prisma.JsonValue | null,
       },
     ],
     orderAuditLogs: [
@@ -392,12 +454,22 @@ function createInMemoryPrisma(): PrismaClient {
     if (!where) return true;
     if (where.storeId && o.storeId !== where.storeId) return false;
     if (where.customerId !== undefined && o.customerId !== where.customerId) return false;
-    if (where.orderStatus && o.orderStatus !== where.orderStatus) return false;
-    if (where.paymentStatus && o.paymentStatus !== where.paymentStatus) return false;
+    if (where.orderStatus) {
+      if (typeof where.orderStatus === 'string' && o.orderStatus !== where.orderStatus) return false;
+      if (where.orderStatus?.in && !where.orderStatus.in.includes(o.orderStatus)) return false;
+      if (where.orderStatus?.not && o.orderStatus === where.orderStatus.not) return false;
+    }
+    if (where.paymentStatus) {
+      if (typeof where.paymentStatus === 'string' && o.paymentStatus !== where.paymentStatus) return false;
+      if (where.paymentStatus?.in && !where.paymentStatus.in.includes(o.paymentStatus)) return false;
+    }
     if (where.paymentMethod && o.paymentMethod !== where.paymentMethod) return false;
+    if (where.createdAt?.gte && o.createdAt < where.createdAt.gte) return false;
     if (where.OR && Array.isArray(where.OR)) {
       const matchesOr = where.OR.some((clause: any) => {
         if (clause.orderNumber !== undefined && o.orderNumber === clause.orderNumber) return true;
+        if (clause.orderStatus && o.orderStatus === clause.orderStatus) return true;
+        if (clause.paymentStatus && o.paymentStatus === clause.paymentStatus) return true;
         if (clause.trackingNumber?.contains && o.trackingNumber) {
           return o.trackingNumber
             .toLowerCase()
@@ -513,6 +585,9 @@ function createInMemoryPrisma(): PrismaClient {
           slug: data.slug,
           customDomain: data.customDomain ?? null,
           isActive: data.isActive ?? true,
+          businessType: data.businessType ?? 'general',
+          variantSchema:
+            data.variantSchema === Prisma.JsonNull ? null : (data.variantSchema ?? null),
           logoUrl: data.logoUrl ?? null,
           faviconUrl: data.faviconUrl ?? null,
           heroBannerUrl: data.heroBannerUrl ?? null,
@@ -549,6 +624,7 @@ function createInMemoryPrisma(): PrismaClient {
         }
         Object.assign(found, data, {
           ...(data.bankDetails === Prisma.JsonNull ? { bankDetails: null } : {}),
+          ...(data.variantSchema === Prisma.JsonNull ? { variantSchema: null } : {}),
           updatedAt: new Date(),
         });
         return { ...found };
@@ -758,6 +834,8 @@ function createInMemoryPrisma(): PrismaClient {
                 : new Prisma.Decimal(data.compareAtPrice),
           stock: data.stock ?? 0,
           images: data.images ?? [],
+          variants: data.variants === Prisma.JsonNull ? null : (data.variants ?? null),
+          specs: data.specs === Prisma.JsonNull ? null : (data.specs ?? null),
           categoryId: data.categoryId,
           isActive: data.isActive ?? true,
           createdAt: new Date(),
@@ -776,6 +854,8 @@ function createInMemoryPrisma(): PrismaClient {
           next.categoryId = data.category.connect.id;
           delete next.category;
         }
+        if (data.variants === Prisma.JsonNull) next.variants = null;
+        if (data.specs === Prisma.JsonNull) next.specs = null;
         if (data.stock && typeof data.stock === 'object' && 'increment' in data.stock) {
           next.stock = found.stock + data.stock.increment;
         }
@@ -895,6 +975,8 @@ function createInMemoryPrisma(): PrismaClient {
           guestInfo: data.guestInfo ?? null,
           orderAccessTokenHash: data.orderAccessTokenHash ?? null,
           subtotal: data.subtotal,
+          discountAmount: data.discountAmount ?? new Prisma.Decimal('0.00'),
+          couponCode: data.couponCode ?? null,
           shippingCost: data.shippingCost,
           total: data.total,
           paymentMethod: data.paymentMethod,
@@ -916,6 +998,7 @@ function createInMemoryPrisma(): PrismaClient {
               productId: item.productId,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
+              selectedOptions: item.selectedOptions === Prisma.JsonNull ? null : (item.selectedOptions ?? null),
             });
           }
         }
@@ -970,6 +1053,102 @@ function createInMemoryPrisma(): PrismaClient {
         }
         return { count: before - store.orderAuditLogs.length };
       },
+    },
+    coupon: {
+      findMany: async ({ where, orderBy }: any = {}) => {
+        let list = store.coupons.filter(
+          (c) =>
+            (!where?.storeId || c.storeId === where.storeId) &&
+            (where?.isActive === undefined || c.isActive === where.isActive)
+        );
+        if (orderBy?.createdAt === 'desc') {
+          list = [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        }
+        return list.map((c) => ({ ...c }));
+      },
+      findFirst: async ({ where }: any = {}) => {
+        const found = store.coupons.find(
+          (c) =>
+            (!where?.id || c.id === where.id) &&
+            (!where?.storeId || c.storeId === where.storeId) &&
+            (!where?.code || c.code === where.code) &&
+            (where?.isActive === undefined || c.isActive === where.isActive)
+        );
+        return found ? { ...found } : null;
+      },
+      findUnique: async ({ where }: any) => {
+        const found = store.coupons.find(
+          (c) =>
+            (where?.id && c.id === where.id) ||
+            (where?.storeId_code && c.storeId === where.storeId_code.storeId && c.code === where.storeId_code.code)
+        );
+        return found ? { ...found } : null;
+      },
+      create: async ({ data }: any) => {
+        const created = {
+          id: crypto.randomUUID(),
+          storeId: data.storeId,
+          code: data.code,
+          discountType: data.discountType,
+          value: data.value instanceof Prisma.Decimal ? data.value : new Prisma.Decimal(data.value),
+          minOrderAmount:
+            data.minOrderAmount == null
+              ? null
+              : data.minOrderAmount instanceof Prisma.Decimal
+                ? data.minOrderAmount
+                : new Prisma.Decimal(data.minOrderAmount),
+          maxUses: data.maxUses ?? null,
+          usedCount: data.usedCount ?? 0,
+          expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+          isActive: data.isActive ?? true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        store.coupons.unshift(created);
+        return { ...created };
+      },
+      update: async ({ where, data }: any) => {
+        const found = store.coupons.find((c) => c.id === where.id);
+        if (!found) {
+          throw new Prisma.PrismaClientKnownRequestError('Not found', { code: 'P2025', clientVersion: '6.0.0' });
+        }
+        const next: Record<string, any> = { ...data, updatedAt: new Date() };
+        if (data.usedCount && typeof data.usedCount === 'object' && 'increment' in data.usedCount) {
+          next.usedCount = found.usedCount + data.usedCount.increment;
+        }
+        Object.assign(found, next);
+        return { ...found };
+      },
+      updateMany: async ({ where, data }: any) => {
+        let count = 0;
+        for (const c of store.coupons) {
+          if (where.id && c.id !== where.id) continue;
+          if (where.storeId && c.storeId !== where.storeId) continue;
+          if (where.isActive !== undefined && c.isActive !== where.isActive) continue;
+          if (where.usedCount?.lt !== undefined && !(c.usedCount < where.usedCount.lt)) continue;
+          if (data.usedCount?.increment !== undefined) {
+            c.usedCount += data.usedCount.increment;
+          }
+          c.updatedAt = new Date();
+          count += 1;
+        }
+        return { count };
+      },
+      delete: async ({ where }: any) => {
+        const idx = store.coupons.findIndex((c) => c.id === where.id);
+        if (idx === -1) {
+          throw new Prisma.PrismaClientKnownRequestError('Not found', { code: 'P2025', clientVersion: '6.0.0' });
+        }
+        const [removed] = store.coupons.splice(idx, 1);
+        return removed;
+      },
+      deleteMany: async ({ where }: any = {}) => {
+        const before = store.coupons.length;
+        store.coupons = store.coupons.filter((c) => !(where?.storeId && c.storeId === where.storeId));
+        return { count: before - store.coupons.length };
+      },
+      count: async ({ where }: any = {}) =>
+        store.coupons.filter((c) => !where?.storeId || c.storeId === where.storeId).length,
     },
   };
 

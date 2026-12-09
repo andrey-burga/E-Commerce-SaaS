@@ -6,7 +6,9 @@ import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { extractClientIp, recordOrderAuditLog } from '../utils/auditLogger';
+import { selectedOptionsValidator } from '../utils/businessPresets';
 import { generateOrderAccessToken } from '../utils/orderAccess';
+import { validateCouponForStore } from './coupon.controller';
 
 export const createOrderSchema = z.object({
   items: z
@@ -14,12 +16,14 @@ export const createOrderSchema = z.object({
       z.object({
         productId: z.string().uuid('ID de producto inválido'),
         quantity: z.number().int().min(1).max(100),
+        selectedOptions: selectedOptionsValidator.nullable().optional(),
       })
     )
     .min(1, 'La orden debe contener al menos un producto')
     .max(50),
   shippingZoneId: z.string().uuid('Zona de envío inválida'),
   paymentMethod: z.enum(PaymentMethod),
+  couponCode: z.string().trim().max(40).optional(),
   guestInfo: z.object({
     fullName: z.string().trim().min(2).max(120).optional(),
     email: z.string().trim().toLowerCase().email().max(255).optional(),
@@ -82,26 +86,78 @@ export const createOrder = asyncHandler(async (req: StoreRequest, res: Response)
     }
 
     const productMap = new Map(products.map((p) => [p.id, p]));
-    let subtotal = new Prisma.Decimal(0);
-    const orderItemsData: Array<{ productId: string; quantity: number; unitPrice: Prisma.Decimal }> = [];
 
-    for (const [productId, quantity] of sortedEntries) {
+    for (const [productId, totalQty] of sortedEntries) {
       const product = productMap.get(productId)!;
       const updated = await tx.product.updateMany({
-        where: { id: productId, storeId: store.id, isActive: true, stock: { gte: quantity } },
-        data: { stock: { decrement: quantity } },
+        where: { id: productId, storeId: store.id, isActive: true, stock: { gte: totalQty } },
+        data: { stock: { decrement: totalQty } },
       });
 
       if (updated.count === 0) {
         throw new AppError(409, `Stock insuficiente para ${product.name}`, 'INSUFFICIENT_STOCK');
       }
+    }
 
-      subtotal = subtotal.plus(product.price.mul(quantity));
-      orderItemsData.push({ productId, quantity, unitPrice: product.price });
+    let subtotal = new Prisma.Decimal(0);
+    const orderItemsData: Array<{
+      productId: string;
+      quantity: number;
+      unitPrice: Prisma.Decimal;
+      selectedOptions: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
+    }> = [];
+
+    for (const item of payload.items) {
+      const product = productMap.get(item.productId)!;
+      subtotal = subtotal.plus(product.price.mul(item.quantity));
+      orderItemsData.push({
+        productId: item.productId,
+        quantity: item.quantity,
+        unitPrice: product.price,
+        selectedOptions:
+          item.selectedOptions && Object.keys(item.selectedOptions).length > 0
+            ? (item.selectedOptions as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+      });
+    }
+
+    let discountAmount = new Prisma.Decimal(0);
+    let appliedCouponCode: string | null = null;
+
+    if (payload.couponCode && payload.couponCode.trim().length > 0) {
+      const { coupon, discountAmount: computedDiscount } = await validateCouponForStore(
+        tx,
+        store.id,
+        payload.couponCode,
+        subtotal
+      );
+
+      if (coupon.maxUses !== null) {
+        const couponUpdate = await tx.coupon.updateMany({
+          where: {
+            id: coupon.id,
+            storeId: store.id,
+            isActive: true,
+            usedCount: { lt: coupon.maxUses },
+          },
+          data: { usedCount: { increment: 1 } },
+        });
+        if (couponUpdate.count === 0) {
+          throw new AppError(409, 'Este cupón alcanzó su límite máximo de usos', 'COUPON_EXHAUSTED');
+        }
+      } else {
+        await tx.coupon.update({
+          where: { id: coupon.id },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+
+      discountAmount = computedDiscount;
+      appliedCouponCode = coupon.code;
     }
 
     const shippingCost = shippingZone.cost;
-    const total = subtotal.plus(shippingCost);
+    const total = subtotal.minus(discountAmount).plus(shippingCost);
 
     const order = await tx.order.create({
       data: {
@@ -118,6 +174,8 @@ export const createOrder = asyncHandler(async (req: StoreRequest, res: Response)
         },
         orderAccessTokenHash: tokenHash,
         subtotal,
+        discountAmount,
+        couponCode: appliedCouponCode,
         shippingCost,
         total,
         paymentMethod: payload.paymentMethod,
@@ -132,6 +190,8 @@ export const createOrder = asyncHandler(async (req: StoreRequest, res: Response)
         shippingZoneId: true,
         guestInfo: true,
         subtotal: true,
+        discountAmount: true,
+        couponCode: true,
         shippingCost: true,
         total: true,
         paymentMethod: true,
@@ -139,7 +199,13 @@ export const createOrder = asyncHandler(async (req: StoreRequest, res: Response)
         orderStatus: true,
         createdAt: true,
         items: {
-          select: { id: true, productId: true, quantity: true, unitPrice: true },
+          select: {
+            id: true,
+            productId: true,
+            quantity: true,
+            unitPrice: true,
+            selectedOptions: true,
+          },
         },
       },
     });
@@ -150,7 +216,9 @@ export const createOrder = asyncHandler(async (req: StoreRequest, res: Response)
         changedByUserId: customerId,
         previousStatus: 'NONE',
         newStatus: `ORDER:${OrderStatus.NEW}|PAYMENT:${PaymentStatus.PENDING}`,
-        notes: 'Orden creada con reserva atómica de stock',
+        notes: appliedCouponCode
+          ? `Orden creada con cupón ${appliedCouponCode} y reserva atómica de stock`
+          : 'Orden creada con reserva atómica de stock',
         ipAddress,
       },
       tx

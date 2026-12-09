@@ -4,24 +4,27 @@ import { useCallback, useEffect, useState } from 'react';
 import { AdminCategoriesPanel } from '@/components/admin/AdminCategoriesPanel';
 import { AdminProductsPanel } from '@/components/admin/AdminProductsPanel';
 import { useAuth } from '@/context/AuthContext';
-import { AdminCategory, AdminProduct } from '@/types/admin';
+import { AdminCategory, AdminProduct, AdminStoreConfig } from '@/types/admin';
 
 export default function AdminCatalogPage() {
   const { authFetch } = useAuth();
   const [tab, setTab] = useState<'products' | 'categories'>('products');
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [storeConfig, setStoreConfig] = useState<AdminStoreConfig | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     try {
-      const [cats, prods] = await Promise.all([
+      const [cats, prods, cfg] = await Promise.all([
         authFetch<AdminCategory[]>('/api/catalog/admin/categories'),
         authFetch<AdminProduct[]>('/api/catalog/admin/products'),
+        authFetch<AdminStoreConfig>('/api/config/admin').catch(() => null),
       ]);
       setCategories(cats);
       setProducts(prods);
+      setStoreConfig(cfg);
     } finally {
       setLoading(false);
     }
@@ -37,7 +40,7 @@ export default function AdminCatalogPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-zinc-900">Catálogo</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Administra categorías, productos, precios e inventario.
+            Administra categorías, variantes, fichas técnicas e inventario rápido.
           </p>
         </div>
 
@@ -69,6 +72,7 @@ export default function AdminCatalogPage() {
         <AdminProductsPanel
           products={products}
           categories={categories}
+          storeConfig={storeConfig}
           onChanged={() => void loadCatalog()}
         />
       ) : (

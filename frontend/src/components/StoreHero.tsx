@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { sanitizeHttpUrl } from '@/lib/api';
+import { useStoreHref } from '@/lib/store-url';
 
 const RADIUS_BTN_MAP: Record<string, string> = {
   sharp: 'rounded-none',
@@ -16,6 +17,7 @@ export function StoreHero() {
   const { config, storeSlug } = useStore();
   const heroBanner = sanitizeHttpUrl(config.heroBannerUrl);
   const btnRadius = RADIUS_BTN_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-lg';
+  const productsHref = useStoreHref('/#productos');
 
   return (
     <section
@@ -90,7 +92,7 @@ export function StoreHero() {
             className="pt-3 flex flex-wrap items-center gap-3"
           >
             <Link
-              href="#productos"
+              href={productsHref}
               className={`group inline-flex items-center gap-2 ${btnRadius} px-6 py-3 text-sm font-semibold text-white shadow-lg hover:opacity-95 transition-all active:scale-95`}
               style={{ backgroundColor: config.accentColor || '#2563EB' }}
             >

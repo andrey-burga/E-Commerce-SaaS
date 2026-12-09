@@ -1,6 +1,8 @@
 'use client';
 
+import { useStore } from '@/context/StoreContext';
 import { formatCurrency } from '@/lib/api';
+import { formatSelectedOptions } from '@/lib/businessPresets';
 import { OrderDetail } from '@/types/store';
 
 const ORDER_STATUS_LABELS: Record<OrderDetail['orderStatus'], string> = {
@@ -19,6 +21,9 @@ const PAYMENT_STATUS_LABELS: Record<OrderDetail['paymentStatus'], string> = {
 };
 
 export function OrderSummaryCard({ order }: { order: OrderDetail }) {
+  const { config } = useStore();
+  const discountAmount = Number(order.discountAmount ?? 0);
+
   return (
     <div className="rounded-lg border border-zinc-200 bg-white p-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-4">
@@ -44,30 +49,42 @@ export function OrderSummaryCard({ order }: { order: OrderDetail }) {
       )}
 
       <ul className="mt-4 divide-y divide-zinc-100 text-sm">
-        {order.items.map((item) => (
-          <li key={item.id} className="flex justify-between py-2.5">
-            <span>
-              {item.product.name} × <span className="tabular-nums">{item.quantity}</span>
-            </span>
-            <span className="font-medium tabular-nums">
-              {formatCurrency(Number(item.unitPrice) * item.quantity)}
-            </span>
-          </li>
-        ))}
+        {order.items.map((item) => {
+          const optionsLabel = formatSelectedOptions(item.selectedOptions);
+          return (
+            <li key={item.id} className="flex justify-between py-2.5">
+              <div>
+                <span>
+                  {item.product.name} × <span className="tabular-nums">{item.quantity}</span>
+                </span>
+                {optionsLabel && <p className="text-xs text-zinc-500 mt-0.5">{optionsLabel}</p>}
+              </div>
+              <span className="font-medium tabular-nums shrink-0">
+                {formatCurrency(Number(item.unitPrice) * item.quantity, config.currency)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
 
       <div className="mt-4 space-y-1 border-t border-zinc-200 pt-4 text-sm">
         <div className="flex justify-between text-zinc-600">
           <span>Subtotal</span>
-          <span className="tabular-nums">{formatCurrency(order.subtotal)}</span>
+          <span className="tabular-nums">{formatCurrency(order.subtotal, config.currency)}</span>
         </div>
+        {discountAmount > 0 && (
+          <div className="flex justify-between text-emerald-700 font-medium">
+            <span>Descuento {order.couponCode ? `(${order.couponCode})` : ''}</span>
+            <span className="tabular-nums">-{formatCurrency(discountAmount, config.currency)}</span>
+          </div>
+        )}
         <div className="flex justify-between text-zinc-600">
           <span>Envío</span>
-          <span className="tabular-nums">{formatCurrency(order.shippingCost)}</span>
+          <span className="tabular-nums">{formatCurrency(order.shippingCost, config.currency)}</span>
         </div>
         <div className="flex justify-between pt-2 text-base font-bold text-zinc-900">
           <span>Total</span>
-          <span className="tabular-nums">{formatCurrency(order.total)}</span>
+          <span className="tabular-nums">{formatCurrency(order.total, config.currency)}</span>
         </div>
       </div>
     </div>

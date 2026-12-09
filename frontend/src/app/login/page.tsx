@@ -80,7 +80,7 @@ export default function LoginPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="ej. superadmin@saas.com"
+              placeholder="correo@tudominio.com"
               className="mt-1 w-full rounded-md border border-zinc-200 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
             />
           </div>

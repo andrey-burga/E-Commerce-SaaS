@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Product } from '@/types/store';
 
 export interface CartItem {
+  lineId: string;
   productId: string;
   slug: string;
   name: string;
@@ -11,6 +12,7 @@ export interface CartItem {
   image: string | null;
   stock: number;
   quantity: number;
+  selectedOptions?: Record<string, string>;
 }
 
 interface CartContextValue {
@@ -20,14 +22,39 @@ interface CartContextValue {
   isCartOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  addItem: (product: Product, quantity?: number) => { added: number; capped: boolean };
-  updateQuantity: (productId: string, quantity: number) => void;
-  removeItem: (productId: string) => void;
+  addItem: (
+    product: Product,
+    quantity?: number,
+    selectedOptions?: Record<string, string>
+  ) => { added: number; capped: boolean };
+  updateQuantity: (lineId: string, quantity: number) => void;
+  removeItem: (lineId: string) => void;
   clearCart: () => void;
 }
 
 const CART_STORAGE_KEY = 'storefront_cart_v1';
 const CartContext = createContext<CartContextValue | null>(null);
+
+export function buildCartLineId(
+  productId: string,
+  selectedOptions?: Record<string, string>
+): string {
+  if (!selectedOptions) return productId;
+  const entries = Object.entries(selectedOptions)
+    .filter(([, val]) => Boolean(val))
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) return productId;
+  return `${productId}::${JSON.stringify(Object.fromEntries(entries))}`;
+}
+
+function cleanSelectedOptions(
+  selectedOptions?: Record<string, string>
+): Record<string, string> | undefined {
+  if (!selectedOptions) return undefined;
+  const entries = Object.entries(selectedOptions).filter(([, val]) => Boolean(val));
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(entries);
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -41,13 +68,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(raw) as CartItem[];
         if (Array.isArray(parsed)) {
           setItems(
-            parsed.filter(
-              (item) =>
-                item &&
-                typeof item.productId === 'string' &&
-                item.quantity > 0 &&
-                item.stock > 0
-            )
+            parsed
+              .filter(
+                (item) =>
+                  item &&
+                  typeof item.productId === 'string' &&
+                  item.quantity > 0 &&
+                  item.stock > 0
+              )
+              .map((item) => ({
+                ...item,
+                lineId: item.lineId || buildCartLineId(item.productId, item.selectedOptions),
+              }))
           );
         }
       }
@@ -67,60 +99,78 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items, hydrated]);
 
-  const addItem = useCallback((product: Product, quantity = 1) => {
-    const unitPrice = Number(product.price);
-    let added = 0;
-    let capped = false;
+  const addItem = useCallback(
+    (product: Product, quantity = 1, selectedOptions?: Record<string, string>) => {
+      const unitPrice = Number(product.price);
+      const cleanedOptions = cleanSelectedOptions(selectedOptions);
+      const lineId = buildCartLineId(product.id, cleanedOptions);
+      let added = 0;
+      let capped = false;
 
+      setItems((prev) => {
+        const totalInCartForProduct = prev
+          .filter((item) => item.productId === product.id)
+          .reduce((acc, item) => acc + item.quantity, 0);
+        const existing = prev.find((item) => item.lineId === lineId);
+        const currentLineQty = existing?.quantity ?? 0;
+        const remainingStock = Math.max(0, product.stock - (totalInCartForProduct - currentLineQty));
+        const nextLineQty = Math.min(remainingStock, currentLineQty + Math.max(1, quantity));
+
+        added = Math.max(0, nextLineQty - currentLineQty);
+        capped = currentLineQty + quantity > remainingStock;
+
+        if (nextLineQty <= 0) return prev;
+        if (existing) {
+          return prev.map((item) =>
+            item.lineId === lineId
+              ? { ...item, price: unitPrice, stock: product.stock, quantity: nextLineQty }
+              : item
+          );
+        }
+
+        return [
+          ...prev,
+          {
+            lineId,
+            productId: product.id,
+            slug: product.slug,
+            name: product.name,
+            price: unitPrice,
+            image: product.images[0] ?? null,
+            stock: product.stock,
+            quantity: nextLineQty,
+            ...(cleanedOptions ? { selectedOptions: cleanedOptions } : {}),
+          },
+        ];
+      });
+
+      setIsCartOpen(true);
+      return { added, capped };
+    },
+    []
+  );
+
+  const updateQuantity = useCallback((lineId: string, quantity: number) => {
     setItems((prev) => {
-      const existing = prev.find((item) => item.productId === product.id);
-      const currentQty = existing?.quantity ?? 0;
-      const maxAllowed = Math.max(0, product.stock);
-      const nextQty = Math.min(maxAllowed, currentQty + Math.max(1, quantity));
-      added = nextQty - currentQty;
-      capped = currentQty + quantity > maxAllowed;
+      const target = prev.find((item) => item.lineId === lineId || item.productId === lineId);
+      if (!target) return prev;
+      const otherLinesQty = prev
+        .filter((item) => item.productId === target.productId && item.lineId !== target.lineId)
+        .reduce((acc, item) => acc + item.quantity, 0);
+      const maxForThisLine = Math.max(0, target.stock - otherLinesQty);
 
-      if (nextQty <= 0) return prev;
-      if (existing) {
-        return prev.map((item) =>
-          item.productId === product.id
-            ? { ...item, price: unitPrice, stock: product.stock, quantity: nextQty }
-            : item
-        );
-      }
-
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          slug: product.slug,
-          name: product.name,
-          price: unitPrice,
-          image: product.images[0] ?? null,
-          stock: product.stock,
-          quantity: nextQty,
-        },
-      ];
-    });
-
-    setIsCartOpen(true);
-    return { added, capped };
-  }, []);
-
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
-    setItems((prev) =>
-      prev
+      return prev
         .map((item) => {
-          if (item.productId !== productId) return item;
-          const clamped = Math.min(item.stock, Math.max(0, Math.floor(quantity)));
+          if (item.lineId !== target.lineId) return item;
+          const clamped = Math.min(maxForThisLine, Math.max(0, Math.floor(quantity)));
           return { ...item, quantity: clamped };
         })
-        .filter((item) => item.quantity > 0)
-    );
+        .filter((item) => item.quantity > 0);
+    });
   }, []);
 
-  const removeItem = useCallback((productId: string) => {
-    setItems((prev) => prev.filter((item) => item.productId !== productId));
+  const removeItem = useCallback((lineId: string) => {
+    setItems((prev) => prev.filter((item) => item.lineId !== lineId && item.productId !== lineId));
   }, []);
 
   const clearCart = useCallback(() => {

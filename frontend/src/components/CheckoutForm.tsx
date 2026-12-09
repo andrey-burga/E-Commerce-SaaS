@@ -6,20 +6,29 @@ import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useStore } from '@/context/StoreContext';
 import { apiFetch } from '@/lib/api';
+import { getStoreBasePath, useStoreHref } from '@/lib/store-url';
 import { saveOrderAccessToken } from '@/lib/orderTokens';
-import { PaymentMethod, ShippingZone } from '@/types/store';
+import { DiscountType, PaymentMethod, ShippingZone } from '@/types/store';
 import { CheckoutShippingFields } from './CheckoutShippingFields';
-import { CheckoutSummary } from './CheckoutSummary';
+import { AppliedCouponInfo, CheckoutSummary } from './CheckoutSummary';
 
 interface CreateOrderResponse {
   order: { id: string; orderNumber: number };
   orderAccessToken: string;
 }
 
+interface ValidateCouponResponse {
+  code: string;
+  discountType: DiscountType;
+  value: number;
+  discountAmount: number;
+}
+
 export function CheckoutForm() {
   const router = useRouter();
   const { config } = useStore();
   const { items, subtotal, clearCart } = useCart();
+  const homeHref = useStoreHref('/');
 
   const [zones, setZones] = useState<ShippingZone[]>([]);
   const [department, setDepartment] = useState('');
@@ -32,6 +41,11 @@ export function CheckoutForm() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponInfo | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   useEffect(() => {
     if (config.activePaymentMethods.length > 0) {
@@ -64,6 +78,32 @@ export function CheckoutForm() {
     setZoneId(firstCity?.id ?? '');
   }
 
+  async function handleApplyCoupon() {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setValidatingCoupon(true);
+    setCouponError(null);
+    try {
+      const res = await apiFetch<ValidateCouponResponse>('/api/orders/validate-coupon', {
+        method: 'POST',
+        body: JSON.stringify({ code, subtotal }),
+      });
+      setAppliedCoupon(res);
+      setCouponInput(res.code);
+    } catch (err: unknown) {
+      setAppliedCoupon(null);
+      setCouponError(err instanceof Error ? err.message : 'Cupón no válido');
+    } finally {
+      setValidatingCoupon(false);
+    }
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponError(null);
+    setCouponInput('');
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (items.length === 0 || !selectedZone) return;
@@ -75,9 +115,14 @@ export function CheckoutForm() {
       const response = await apiFetch<CreateOrderResponse>('/api/orders', {
         method: 'POST',
         body: JSON.stringify({
-          items: items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+          items: items.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            ...(item.selectedOptions ? { selectedOptions: item.selectedOptions } : {}),
+          })),
           shippingZoneId: selectedZone.id,
           paymentMethod,
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
           guestInfo: {
             fullName,
             email,
@@ -91,7 +136,11 @@ export function CheckoutForm() {
 
       saveOrderAccessToken(response.order.id, response.orderAccessToken);
       clearCart();
-      router.push(`/pedido/${response.order.id}`);
+      const basePath = getStoreBasePath();
+      const targetPath = basePath
+        ? `${basePath}/pedido/${response.order.id}`
+        : `/pedido/${response.order.id}`;
+      router.push(targetPath);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'No se pudo procesar tu orden');
     } finally {
@@ -104,7 +153,7 @@ export function CheckoutForm() {
       <div className="mx-auto max-w-2xl rounded-lg border border-zinc-200 bg-white p-10 text-center">
         <p className="text-sm text-zinc-600">No tienes productos en tu bolsa para finalizar compra.</p>
         <Link
-          href="/"
+          href={homeHref}
           className="mt-4 inline-block rounded-md bg-primary px-5 py-2.5 text-xs font-semibold text-white"
         >
           Explorar catálogo
@@ -143,6 +192,13 @@ export function CheckoutForm() {
         selectedZone={selectedZone}
         submitting={submitting}
         error={error}
+        couponInput={couponInput}
+        onCouponInputChange={setCouponInput}
+        appliedCoupon={appliedCoupon}
+        couponError={couponError}
+        validatingCoupon={validatingCoupon}
+        onApplyCoupon={handleApplyCoupon}
+        onRemoveCoupon={handleRemoveCoupon}
       />
     </form>
   );

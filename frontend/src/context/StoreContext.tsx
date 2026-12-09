@@ -8,6 +8,8 @@ const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 const DEFAULT_CONFIG: StoreConfigPublic = {
   storeName: 'Atelier Store',
+  businessType: 'general',
+  variantSchema: null,
   logoUrl: null,
   primaryColor: '#0F172A',
   secondaryColor: '#334155',

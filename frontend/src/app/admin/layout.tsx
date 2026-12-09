@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { Menu, Shield, Store as StoreIcon, ExternalLink } from 'lucide-react';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch, setActiveStoreId, getActiveStoreId, sanitizeHttpUrl } from '@/lib/api';
+import { useStore } from '@/context/StoreContext';
+import { apiFetch, setActiveStoreId, getActiveStoreId } from '@/lib/api';
 
 interface StoreListItem {
   id: string;
@@ -19,6 +20,7 @@ interface StoreListItem {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, token, isAdmin } = useAuth();
+  const { setStoreSlug } = useStore();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [stores, setStores] = useState<StoreListItem[]>([]);
   const [currentStore, setCurrentStore] = useState<StoreListItem | null>(null);
@@ -33,19 +35,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       const activeId = getActiveStoreId();
       if (activeId) {
         const found = data.find((s) => s.id === activeId);
-        if (found) setCurrentStore(found);
-        else if (data.length > 0) {
+        if (found) {
+          setCurrentStore(found);
+          setStoreSlug(found.slug);
+        } else if (data.length > 0) {
           setCurrentStore(data[0]);
           setActiveStoreId(data[0].id);
+          setStoreSlug(data[0].slug);
         }
       } else if (data.length > 0) {
         setCurrentStore(data[0]);
         setActiveStoreId(data[0].id);
+        setStoreSlug(data[0].slug);
       }
     } catch {
       // ignore
     }
-  }, [token, user]);
+  }, [token, user, setStoreSlug]);
 
   useEffect(() => {
     if (!token || !user || !isAdmin) {
@@ -60,7 +66,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   function handleStoreChange(storeId: string) {
     setActiveStoreId(storeId);
     const found = stores.find((s) => s.id === storeId);
-    if (found) setCurrentStore(found);
+    if (found) {
+      setCurrentStore(found);
+      setStoreSlug(found.slug);
+    }
     window.location.reload();
   }
 
@@ -137,7 +146,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-700">
+            <span className="font-mono text-xs font-medium text-zinc-500">
               {user.role}
             </span>
           </div>

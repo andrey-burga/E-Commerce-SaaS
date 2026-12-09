@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { formatCurrency } from '@/lib/api';
+import { formatSelectedOptions } from '@/lib/businessPresets';
 import { AdminOrderDetail } from '@/types/admin';
 import { AdminAuditTimeline } from './AdminAuditTimeline';
 import { AdminOrderActions } from './AdminOrderActions';
@@ -47,7 +48,7 @@ export function AdminOrderDetailView({ orderId }: { orderId: string }) {
   return (
     <div className="space-y-6">
       <Link
-        href="/admin"
+        href="/admin/pedidos"
         className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 hover:text-primary"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -86,26 +87,44 @@ export function AdminOrderDetailView({ orderId }: { orderId: string }) {
             )}
 
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100 pt-3 text-sm">
-              {order.items.map((item) => (
-                <li key={item.id} className="flex justify-between py-2">
-                  <span>
-                    {item.product.name} × <span className="tabular-nums">{item.quantity}</span>
-                  </span>
-                  <span className="font-mono font-medium tabular-nums">
-                    {formatCurrency(Number(item.unitPrice) * item.quantity)}
-                  </span>
-                </li>
-              ))}
+              {order.items.map((item) => {
+                const optionsLabel = formatSelectedOptions(item.selectedOptions);
+                return (
+                  <li key={item.id} className="flex justify-between gap-4 py-2.5">
+                    <div>
+                      <p className="text-zinc-900">
+                        {item.product.name} × <span className="tabular-nums">{item.quantity}</span>
+                      </p>
+                      {optionsLabel && (
+                        <p className="mt-0.5 text-xs text-zinc-500">{optionsLabel}</p>
+                      )}
+                    </div>
+                    <span className="font-mono font-medium tabular-nums">
+                      {formatCurrency(Number(item.unitPrice) * item.quantity)}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
 
-            <div className="space-y-1 border-t border-zinc-200 pt-3 text-sm">
+            <div className="space-y-1.5 border-t border-zinc-200 pt-3 text-sm">
               <div className="flex justify-between text-xs text-zinc-600">
-                <span>Subtotal / Envío</span>
-                <span className="font-mono tabular-nums">
-                  {formatCurrency(order.subtotal)} + {formatCurrency(order.shippingCost)}
-                </span>
+                <span>Subtotal</span>
+                <span className="font-mono tabular-nums">{formatCurrency(order.subtotal)}</span>
               </div>
-              <div className="flex justify-between font-bold text-zinc-900">
+              {Number(order.discountAmount ?? 0) > 0 && (
+                <div className="flex justify-between text-xs text-emerald-700">
+                  <span>Descuento {order.couponCode ? `(${order.couponCode})` : ''}</span>
+                  <span className="font-mono tabular-nums">
+                    -{formatCurrency(order.discountAmount ?? 0)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-zinc-600">
+                <span>Envío</span>
+                <span className="font-mono tabular-nums">{formatCurrency(order.shippingCost)}</span>
+              </div>
+              <div className="flex justify-between pt-1 font-bold text-zinc-900">
                 <span>Total</span>
                 <span className="font-mono tabular-nums">{formatCurrency(order.total)}</span>
               </div>

@@ -10,16 +10,22 @@ import {
   CreditCard,
   ExternalLink,
   Image as ImageIcon,
+  Layers,
   Monitor,
   Palette,
+  Plus,
   Save,
   ShoppingBag,
   Smartphone,
   Sparkles,
+  Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, sanitizeHttpUrl } from '@/lib/api';
+import { BUSINESS_PRESETS } from '@/lib/businessPresets';
+import { BusinessType, VariantAttribute } from '@/types/store';
 
 interface StoreAdmin {
   id: string;
@@ -44,6 +50,8 @@ interface StoreDetailData {
   slug: string;
   customDomain: string | null;
   isActive: boolean;
+  businessType: BusinessType;
+  variantSchema: VariantAttribute[];
   logoUrl: string | null;
   faviconUrl: string | null;
   heroBannerUrl: string | null;
@@ -99,12 +107,15 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'brand' | 'colors' | 'payments' | 'contact' | 'admins'>('brand');
+  const [activeTab, setActiveTab] = useState<'brand' | 'verticals' | 'colors' | 'payments' | 'contact' | 'admins'>('brand');
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<StoreDetailData | null>(null);
+  const [newAttrName, setNewAttrName] = useState('');
+  const [newAttrOptions, setNewAttrOptions] = useState('');
+  const [optionDrafts, setOptionDrafts] = useState<Record<number, string>>({});
 
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('Password123!');
@@ -118,8 +129,14 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
       const data = await apiFetch<StoreDetailData>(`/api/superadmin/stores/${storeId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      const bType = (data.businessType as BusinessType) || 'general';
+      const preset = BUSINESS_PRESETS.find((p) => p.id === bType) ?? BUSINESS_PRESETS[4];
       setFormData({
         ...data,
+        businessType: bType,
+        variantSchema: Array.isArray(data.variantSchema)
+          ? data.variantSchema
+          : preset.defaultVariants.map((v) => ({ name: v.name, options: [...v.options] })),
         backgroundColor: data.backgroundColor ?? '#FFFFFF',
         fontFamily: data.fontFamily ?? 'Inter',
         announcementText: data.announcementText ?? '',
@@ -216,6 +233,10 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
           mercadopagoPublicKey: formData.mercadopagoPublicKey || null,
           mercadopagoAccessToken: formData.mercadopagoAccessToken || null,
           activePaymentMethods: formData.activePaymentMethods,
+          businessType: formData.businessType,
+          variantSchema: formData.variantSchema.filter(
+            (v) => v.name.trim().length > 0 && v.options.length > 0
+          ),
         }),
       });
       setSuccessMsg('¡Cambios guardados y publicados en tiempo real!');
@@ -288,6 +309,7 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
 
   const TABS = [
     { id: 'brand', label: 'Identidad & Marca', icon: Building2 },
+    { id: 'verticals', label: 'Rubro & Atributos', icon: Layers },
     { id: 'colors', label: 'Colores & Tema', icon: Palette },
     { id: 'payments', label: 'Pagos & Checkout', icon: CreditCard },
     { id: 'contact', label: 'Contacto & Footer', icon: ImageIcon },
@@ -442,7 +464,7 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
 
         <div className="flex items-center gap-3">
           <a
-            href={`/?store=${formData.slug}`}
+            href={formData.customDomain ? `https://${formData.customDomain}` : `/t/${formData.slug}`}
             target="_blank"
             rel="noreferrer"
             className="hidden sm:flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
@@ -678,6 +700,244 @@ export default function StoreWhiteLabelEditorPage({ params }: { params: Promise<
                           <option key={font} value={font}>{font}</option>
                         ))}
                       </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'verticals' && (
+                <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-zinc-900">
+                        Rubro y Atributos de Producto
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Define el tipo de e-commerce y las opciones dinámicas disponibles al crear productos.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Business Type Cards */}
+                  <div className="space-y-2.5">
+                    <label className="block text-xs font-semibold text-zinc-700">
+                      Rubro de la Tienda
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {BUSINESS_PRESETS.map((preset) => {
+                        const selected = formData.businessType === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() =>
+                              setFormData({
+                                ...formData,
+                                businessType: preset.id,
+                                variantSchema: preset.defaultVariants.map((v) => ({
+                                  name: v.name,
+                                  options: [...v.options],
+                                })),
+                              })
+                            }
+                            className={`rounded-xl border p-3.5 text-left transition-all ${
+                              selected
+                                ? 'border-indigo-600 bg-indigo-50/60 ring-1 ring-indigo-600'
+                                : 'border-zinc-200 bg-white hover:border-zinc-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-zinc-900">{preset.label}</span>
+                              {selected && (
+                                <span className="text-[11px] font-semibold text-indigo-700">
+                                  Activo
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-[11px] text-zinc-500">{preset.description}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Variant Schema Builder */}
+                  <div className="border-t border-zinc-100 pt-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold text-zinc-900">
+                          Esquema de Variantes ({formData.variantSchema.length})
+                        </h4>
+                        <p className="text-[11px] text-zinc-500">
+                          El administrador de la tienda podrá seleccionar estas opciones por producto.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const preset =
+                            BUSINESS_PRESETS.find((p) => p.id === formData.businessType) ??
+                            BUSINESS_PRESETS[4];
+                          setFormData({
+                            ...formData,
+                            variantSchema: preset.defaultVariants.map((v) => ({
+                              name: v.name,
+                              options: [...v.options],
+                            })),
+                          });
+                        }}
+                        className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50"
+                      >
+                        Restaurar plantilla del rubro
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {formData.variantSchema.map((attr, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <input
+                              type="text"
+                              value={attr.name}
+                              onChange={(e) => {
+                                const next = [...formData.variantSchema];
+                                next[idx] = { ...next[idx], name: e.target.value };
+                                setFormData({ ...formData, variantSchema: next });
+                              }}
+                              placeholder="Nombre del atributo (ej. Talla)"
+                              className="w-full max-w-xs rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 focus:border-indigo-600 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = formData.variantSchema.filter((_, i) => i !== idx);
+                                setFormData({ ...formData, variantSchema: next });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Quitar</span>
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {attr.options.map((opt, optIdx) => (
+                              <span
+                                key={`${opt}-${optIdx}`}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800"
+                              >
+                                <span>{opt}</span>
+                                <button
+                                  type="button"
+                                  aria-label={`Quitar opción ${opt}`}
+                                  onClick={() => {
+                                    const next = [...formData.variantSchema];
+                                    next[idx] = {
+                                      ...next[idx],
+                                      options: next[idx].options.filter((_, oi) => oi !== optIdx),
+                                    };
+                                    setFormData({ ...formData, variantSchema: next });
+                                  }}
+                                  className="text-zinc-400 hover:text-red-600"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={optionDrafts[idx] ?? ''}
+                              onChange={(e) =>
+                                setOptionDrafts({ ...optionDrafts, [idx]: e.target.value })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const val = (optionDrafts[idx] ?? '').trim();
+                                  if (!val || attr.options.includes(val)) return;
+                                  const next = [...formData.variantSchema];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    options: [...next[idx].options, val],
+                                  };
+                                  setFormData({ ...formData, variantSchema: next });
+                                  setOptionDrafts({ ...optionDrafts, [idx]: '' });
+                                }
+                              }}
+                              placeholder="Agregar opción (ej. XXL)..."
+                              className="flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs focus:border-indigo-600 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const val = (optionDrafts[idx] ?? '').trim();
+                                if (!val || attr.options.includes(val)) return;
+                                const next = [...formData.variantSchema];
+                                next[idx] = {
+                                  ...next[idx],
+                                  options: [...next[idx].options, val],
+                                };
+                                setFormData({ ...formData, variantSchema: next });
+                                setOptionDrafts({ ...optionDrafts, [idx]: '' });
+                              }}
+                              className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                            >
+                              Añadir opción
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Add New Attribute */}
+                    <div className="rounded-xl border border-dashed border-zinc-300 p-4 space-y-3">
+                      <p className="text-xs font-semibold text-zinc-700">Agregar nuevo atributo</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          value={newAttrName}
+                          onChange={(e) => setNewAttrName(e.target.value)}
+                          placeholder="Ej. Material, Voltaje, Sabor..."
+                          className="rounded-lg border border-zinc-200 px-3 py-2 text-xs focus:border-indigo-600 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={newAttrOptions}
+                          onChange={(e) => setNewAttrOptions(e.target.value)}
+                          placeholder="Opciones separadas por coma (ej. S, M, L)"
+                          className="rounded-lg border border-zinc-200 px-3 py-2 text-xs focus:border-indigo-600 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const name = newAttrName.trim();
+                          const opts = newAttrOptions
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          if (!name || opts.length === 0) return;
+                          setFormData({
+                            ...formData,
+                            variantSchema: [
+                              ...formData.variantSchema,
+                              { name, options: Array.from(new Set(opts)) },
+                            ],
+                          });
+                          setNewAttrName('');
+                          setNewAttrOptions('');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Añadir atributo</span>
+                      </button>
                     </div>
                   </div>
                 </div>

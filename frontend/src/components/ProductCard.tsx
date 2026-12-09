@@ -7,6 +7,8 @@ import { Check, ShoppingBag } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useStore } from '@/context/StoreContext';
 import { formatCurrency } from '@/lib/api';
+import { useStoreHref } from '@/lib/store-url';
+import { normalizeVariantList } from '@/lib/businessPresets';
 import { Product } from '@/types/store';
 import { ProductImage } from './ProductImage';
 
@@ -26,12 +28,15 @@ export function ProductCard({ product }: { product: Product }) {
   const { addItem } = useCart();
   const { config } = useStore();
   const [justAdded, setJustAdded] = useState(false);
+  const productHref = useStoreHref(`/producto/${product.slug}`);
 
   const price = Number(product.price);
   const compareAt = product.compareAtPrice ? Number(product.compareAtPrice) : null;
   const hasDiscount = compareAt !== null && compareAt > price;
   const discountPct = hasDiscount ? Math.round(((compareAt - price) / compareAt) * 100) : 0;
   const outOfStock = product.stock <= 0;
+  const variants = normalizeVariantList(product.variants);
+  const hasVariants = variants.length > 0;
 
   const cardRadius = CARD_RADIUS_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-xl';
   const btnRadius = BTN_RADIUS_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-lg';
@@ -45,7 +50,7 @@ export function ProductCard({ product }: { product: Product }) {
         : 'border border-zinc-200 bg-white shadow-xs hover:shadow-lg';
 
   function handleQuickAdd() {
-    if (outOfStock) return;
+    if (outOfStock || hasVariants) return;
     addItem(product, 1);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1200);
@@ -62,7 +67,7 @@ export function ProductCard({ product }: { product: Product }) {
       className={`group flex flex-col overflow-hidden ${cardRadius} ${cardStyleClass} transition-shadow duration-300`}
     >
       <Link
-        href={`/producto/${product.slug}`}
+        href={productHref}
         className={`relative block ${cardStyle === 'editorial' ? 'aspect-[4/4]' : 'aspect-[4/3]'} w-full overflow-hidden bg-zinc-100`}
       >
         <div className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-105">
@@ -96,7 +101,7 @@ export function ProductCard({ product }: { product: Product }) {
             {product.category.name}
           </p>
           <Link
-            href={`/producto/${product.slug}`}
+            href={productHref}
             className="block font-display text-base font-semibold text-zinc-900 line-clamp-2 hover:text-accent transition-colors"
           >
             {product.name}
@@ -115,30 +120,41 @@ export function ProductCard({ product }: { product: Product }) {
             )}
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            disabled={outOfStock}
-            onClick={handleQuickAdd}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnRadius} px-3.5 py-2 text-xs font-semibold text-white transition-all disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500`}
-            style={
-              outOfStock
-                ? undefined
-                : { backgroundColor: justAdded ? '#059669' : config.primaryColor || '#0F172A' }
-            }
-          >
-            {justAdded ? (
-              <>
-                <Check className="h-3.5 w-3.5" />
-                <span>Agregado</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="h-3.5 w-3.5" />
-                <span>{outOfStock ? 'Sin stock' : 'Agregar'}</span>
-              </>
-            )}
-          </motion.button>
+          {hasVariants && !outOfStock ? (
+            <Link
+              href={productHref}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnRadius} px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90`}
+              style={{ backgroundColor: config.primaryColor || '#0F172A' }}
+            >
+              <ShoppingBag className="h-3.5 w-3.5" />
+              <span>Elegir</span>
+            </Link>
+          ) : (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              disabled={outOfStock}
+              onClick={handleQuickAdd}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnRadius} px-3.5 py-2 text-xs font-semibold text-white transition-all disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500`}
+              style={
+                outOfStock
+                  ? undefined
+                  : { backgroundColor: justAdded ? '#059669' : config.primaryColor || '#0F172A' }
+              }
+            >
+              {justAdded ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Agregado</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  <span>{outOfStock ? 'Sin stock' : 'Agregar'}</span>
+                </>
+              )}
+            </motion.button>
+          )}
         </div>
       </div>
     </motion.article>

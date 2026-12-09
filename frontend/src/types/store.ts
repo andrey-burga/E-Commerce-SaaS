@@ -1,6 +1,13 @@
 export type PaymentMethod = 'MERCADOPAGO' | 'TRANSFER';
 export type PaymentStatus = 'PENDING' | 'PROOF_UPLOADED' | 'APPROVED' | 'REJECTED';
 export type OrderStatus = 'NEW' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+export type BusinessType = 'fashion' | 'footwear' | 'electronics' | 'food' | 'general';
+export type DiscountType = 'PERCENTAGE' | 'FIXED';
+
+export interface VariantAttribute {
+  name: string;
+  options: string[];
+}
 
 export interface BankDetails {
   bankName: string;
@@ -17,6 +24,8 @@ export interface StoreConfigPublic {
   slug?: string;
   customDomain?: string | null;
   isActive?: boolean;
+  businessType?: BusinessType;
+  variantSchema?: VariantAttribute[] | null;
   storeName: string;
   logoUrl: string | null;
   faviconUrl?: string | null;
@@ -58,6 +67,8 @@ export interface Product {
   compareAtPrice: string | number | null;
   stock: number;
   images: string[];
+  variants?: VariantAttribute[] | null;
+  specs?: Record<string, string> | null;
   categoryId: string;
   category: Category;
 }
@@ -90,6 +101,8 @@ export interface OrderDetail {
     notes?: string;
   } | null;
   subtotal: string | number;
+  discountAmount?: string | number;
+  couponCode?: string | null;
   shippingCost: string | number;
   total: string | number;
   paymentMethod: PaymentMethod;
@@ -103,6 +116,7 @@ export interface OrderDetail {
     productId: string;
     quantity: number;
     unitPrice: string | number;
+    selectedOptions?: Record<string, string> | null;
     product: { name: string; slug: string; images: string[] };
   }>;
   auditLogs: OrderAuditEntry[];

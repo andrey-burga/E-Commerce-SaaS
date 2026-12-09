@@ -11,6 +11,7 @@ import {
   productIdParamSchema,
   productSlugParamSchema,
   updateProductSchema,
+  updateProductStockSchema,
 } from '../utils/catalogSchemas';
 
 export const listPublicProducts = asyncHandler(async (req: StoreRequest, res: Response) => {
@@ -101,7 +102,7 @@ export const createProduct = asyncHandler(async (req: StoreRequest, res: Respons
     throw new AppError(400, 'ID de tienda requerido', 'STORE_ID_REQUIRED');
   }
 
-  const payload = req.body as z.infer<typeof createProductSchema>;
+  const { variants, specs, ...payload } = req.body as z.infer<typeof createProductSchema>;
 
   const category = await prisma.category.findFirst({
     where: { id: payload.categoryId, storeId },
@@ -120,6 +121,14 @@ export const createProduct = asyncHandler(async (req: StoreRequest, res: Respons
         payload.compareAtPrice !== undefined && payload.compareAtPrice !== null
           ? new Prisma.Decimal(payload.compareAtPrice.toFixed(2))
           : null,
+      variants:
+        variants === undefined || variants === null
+          ? Prisma.JsonNull
+          : (variants as unknown as Prisma.InputJsonValue),
+      specs:
+        specs === undefined || specs === null
+          ? Prisma.JsonNull
+          : (specs as unknown as Prisma.InputJsonValue),
     },
     include: { category: { select: { id: true, name: true, slug: true } } },
   });
@@ -130,7 +139,7 @@ export const createProduct = asyncHandler(async (req: StoreRequest, res: Respons
 export const updateProduct = asyncHandler(async (req: StoreRequest, res: Response) => {
   const { id } = req.params as z.infer<typeof productIdParamSchema>;
   const storeId = req.targetStoreId ?? req.store?.id;
-  const payload = req.body as z.infer<typeof updateProductSchema>;
+  const { variants, specs, ...payload } = req.body as z.infer<typeof updateProductSchema>;
 
   const existing = await prisma.product.findFirst({ where: { id, storeId } });
   if (!existing) {
@@ -152,6 +161,22 @@ export const updateProduct = asyncHandler(async (req: StoreRequest, res: Respons
       : {}),
     ...(payload.stock !== undefined ? { stock: payload.stock } : {}),
     ...(payload.images !== undefined ? { images: payload.images } : {}),
+    ...(variants !== undefined
+      ? {
+          variants:
+            variants === null
+              ? Prisma.JsonNull
+              : (variants as unknown as Prisma.InputJsonValue),
+        }
+      : {}),
+    ...(specs !== undefined
+      ? {
+          specs:
+            specs === null
+              ? Prisma.JsonNull
+              : (specs as unknown as Prisma.InputJsonValue),
+        }
+      : {}),
     ...(payload.isActive !== undefined ? { isActive: payload.isActive } : {}),
     ...(payload.categoryId !== undefined
       ? { category: { connect: { id: payload.categoryId } } }
@@ -165,6 +190,25 @@ export const updateProduct = asyncHandler(async (req: StoreRequest, res: Respons
   });
 
   res.status(200).json({ success: true, data: product });
+});
+
+export const updateProductStock = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const { id } = req.params as z.infer<typeof productIdParamSchema>;
+  const storeId = req.targetStoreId ?? req.store?.id;
+  const { stock } = req.body as z.infer<typeof updateProductStockSchema>;
+
+  const existing = await prisma.product.findFirst({ where: { id, storeId } });
+  if (!existing) {
+    throw new AppError(404, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
+  }
+
+  const updated = await prisma.product.update({
+    where: { id },
+    data: { stock },
+    include: { category: { select: { id: true, name: true, slug: true } } },
+  });
+
+  res.status(200).json({ success: true, data: updated });
 });
 
 export const deleteProduct = asyncHandler(async (req: StoreRequest, res: Response) => {

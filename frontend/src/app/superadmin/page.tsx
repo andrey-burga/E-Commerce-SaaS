@@ -40,6 +40,8 @@ import {
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, sanitizeHttpUrl, setActiveStoreId } from '@/lib/api';
+import { BUSINESS_PRESETS } from '@/lib/businessPresets';
+import { BusinessType } from '@/types/store';
 
 interface DailyPoint {
   date: string;
@@ -148,6 +150,7 @@ export default function SuperadminPage() {
   const [newSlug, setNewSlug] = useState('');
   const [newDomain, setNewDomain] = useState('');
   const [newCurrency, setNewCurrency] = useState('COP');
+  const [newBusinessType, setNewBusinessType] = useState<BusinessType>('general');
   const [newPrimaryColor, setNewPrimaryColor] = useState('#0F172A');
   const [newSecondaryColor, setNewSecondaryColor] = useState('#334155');
   const [newAccentColor, setNewAccentColor] = useState('#2563EB');
@@ -237,6 +240,7 @@ export default function SuperadminPage() {
           slug: newSlug,
           customDomain: newDomain || null,
           currency: newCurrency,
+          businessType: newBusinessType,
           primaryColor: newPrimaryColor,
           secondaryColor: newSecondaryColor,
           accentColor: newAccentColor,
@@ -957,6 +961,21 @@ export default function SuperadminPage() {
                         <option value="USD">USD ($)</option>
                         <option value="EUR">EUR (€)</option>
                         <option value="MXN">MXN ($)</option>
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-zinc-700">Rubro del Negocio (Atributos Sugeridos)</label>
+                      <select
+                        value={newBusinessType}
+                        onChange={(e) => setNewBusinessType(e.target.value as BusinessType)}
+                        className="mt-1 w-full rounded-lg border border-zinc-200 px-3 py-2 text-xs focus:border-indigo-600 focus:outline-none bg-white"
+                      >
+                        {BUSINESS_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label} — {preset.description}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>

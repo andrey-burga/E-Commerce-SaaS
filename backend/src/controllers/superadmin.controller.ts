@@ -6,6 +6,12 @@ import { prisma } from '../config/prisma';
 import { StoreRequest } from '../middlewares/auth.middleware';
 import { AppError } from '../utils/appError';
 import { asyncHandler } from '../utils/asyncHandler';
+import {
+  BUSINESS_TYPES,
+  BUSINESS_VARIANT_PRESETS,
+  BusinessType,
+  variantSchemaListValidator,
+} from '../utils/businessPresets';
 import { hashPassword } from '../utils/password';
 
 const hexColorSchema = z
@@ -54,6 +60,8 @@ export const createStoreSchema = z.object({
   mercadopagoPublicKey: z.string().trim().max(255).nullable().optional(),
   mercadopagoAccessToken: z.string().trim().max(255).nullable().optional(),
   activePaymentMethods: z.array(z.enum(PaymentMethod)).min(1).default([PaymentMethod.TRANSFER]),
+  businessType: z.enum(BUSINESS_TYPES).default('general'),
+  variantSchema: variantSchemaListValidator.nullable().optional(),
   adminEmail: z.string().trim().toLowerCase().email().optional(),
   adminPassword: z.string().min(8).optional(),
   adminFullName: z.string().trim().min(2).optional(),
@@ -262,6 +270,13 @@ export const createStore = asyncHandler(async (req: StoreRequest, res: Response)
         mercadopagoPublicKey: storePayload.mercadopagoPublicKey ?? null,
         mercadopagoAccessToken: storePayload.mercadopagoAccessToken ?? null,
         activePaymentMethods: storePayload.activePaymentMethods ?? [PaymentMethod.TRANSFER],
+        businessType: storePayload.businessType ?? 'general',
+        variantSchema:
+          storePayload.variantSchema === undefined
+            ? (BUSINESS_VARIANT_PRESETS[storePayload.businessType as BusinessType] as unknown as Prisma.InputJsonValue)
+            : storePayload.variantSchema === null
+              ? Prisma.JsonNull
+              : (storePayload.variantSchema as unknown as Prisma.InputJsonValue),
       },
     });
 
@@ -346,6 +361,11 @@ export const cloneStore = asyncHandler(async (req: StoreRequest, res: Response) 
         mercadopagoPublicKey: source.mercadopagoPublicKey,
         mercadopagoAccessToken: null,
         activePaymentMethods: source.activePaymentMethods,
+        businessType: source.businessType,
+        variantSchema:
+          source.variantSchema === null || source.variantSchema === undefined
+            ? Prisma.JsonNull
+            : (source.variantSchema as Prisma.InputJsonValue),
       },
     });
 
@@ -407,9 +427,14 @@ export const getStoreDetail = asyncHandler(async (req: StoreRequest, res: Respon
 
 export const updateStore = asyncHandler(async (req: StoreRequest, res: Response) => {
   const storeId = req.params.id;
-  const { adminEmail: _ae, adminPassword: _ap, adminFullName: _af, bankDetails, ...payload } = req.body as z.infer<
-    typeof updateStoreSchema
-  >;
+  const {
+    adminEmail: _ae,
+    adminPassword: _ap,
+    adminFullName: _af,
+    bankDetails,
+    variantSchema,
+    ...payload
+  } = req.body as z.infer<typeof updateStoreSchema>;
 
   const existing = await prisma.store.findUnique({ where: { id: storeId } });
   if (!existing) {
@@ -430,11 +455,19 @@ export const updateStore = asyncHandler(async (req: StoreRequest, res: Response)
         ? Prisma.JsonNull
         : (bankDetails as Prisma.InputJsonValue);
 
+  const variantSchemaValue: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined =
+    variantSchema === undefined
+      ? undefined
+      : variantSchema === null
+        ? Prisma.JsonNull
+        : (variantSchema as unknown as Prisma.InputJsonValue);
+
   const updated = await prisma.store.update({
     where: { id: storeId },
     data: {
       ...payload,
       ...(bankDetailsValue !== undefined ? { bankDetails: bankDetailsValue } : {}),
+      ...(variantSchemaValue !== undefined ? { variantSchema: variantSchemaValue } : {}),
     },
   });
 
@@ -458,6 +491,7 @@ export const deleteStore = asyncHandler(async (req: StoreRequest, res: Response)
     await tx.orderAuditLog.deleteMany({ where: { order: { storeId } } });
     await tx.orderItem.deleteMany({ where: { order: { storeId } } });
     await tx.order.deleteMany({ where: { storeId } });
+    await tx.coupon.deleteMany({ where: { storeId } });
     await tx.product.deleteMany({ where: { storeId } });
     await tx.category.deleteMany({ where: { storeId } });
     await tx.shippingZone.deleteMany({ where: { storeId } });

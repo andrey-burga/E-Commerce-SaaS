@@ -6,6 +6,8 @@ import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useStore } from '@/context/StoreContext';
 import { formatCurrency } from '@/lib/api';
+import { formatSelectedOptions } from '@/lib/businessPresets';
+import { getStoreBasePath, useStoreHref } from '@/lib/store-url';
 import { ProductImage } from './ProductImage';
 
 const BTN_RADIUS_MAP: Record<string, string> = {
@@ -18,6 +20,11 @@ export function CartDrawer() {
   const { items, subtotal, isCartOpen, closeCart, updateQuantity, removeItem } = useCart();
   const { config } = useStore();
   const btnRadius = BTN_RADIUS_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-lg';
+  const checkoutHref = useStoreHref('/checkout');
+  const basePath = getStoreBasePath();
+
+  const buildProductHref = (slug: string) =>
+    basePath ? `${basePath}/producto/${slug}` : `/producto/${slug}`;
 
   return (
     <AnimatePresence>
@@ -69,67 +76,75 @@ export function CartDrawer() {
               ) : (
                 <ul className="divide-y divide-zinc-200">
                   <AnimatePresence initial={false}>
-                    {items.map((item) => (
-                      <motion.li
-                        key={item.productId}
-                        layout
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, x: 40 }}
-                        transition={{ duration: 0.2 }}
-                        className="flex gap-4 py-4"
-                      >
-                        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
-                          <ProductImage src={item.image} alt={item.name} />
-                        </div>
-                        <div className="flex flex-1 flex-col justify-between">
-                          <div className="flex items-start justify-between gap-2">
-                            <Link
-                              href={`/producto/${item.slug}`}
-                              onClick={closeCart}
-                              className="text-sm font-semibold text-zinc-900 hover:underline"
-                            >
-                              {item.name}
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.productId)}
-                              aria-label={`Quitar ${item.name}`}
-                              className="text-zinc-400 hover:text-red-600 transition-colors"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                    {items.map((item) => {
+                      const optionsLabel = formatSelectedOptions(item.selectedOptions);
+                      return (
+                        <motion.li
+                          key={item.lineId}
+                          layout
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, x: 40 }}
+                          transition={{ duration: 0.2 }}
+                          className="flex gap-4 py-4"
+                        >
+                          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
+                            <ProductImage src={item.image} alt={item.name} />
                           </div>
-                          <div className="flex items-center justify-between pt-2">
-                            <div className="inline-flex items-center rounded-md border border-zinc-200">
+                          <div className="flex flex-1 flex-col justify-between">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <Link
+                                  href={buildProductHref(item.slug)}
+                                  onClick={closeCart}
+                                  className="text-sm font-semibold text-zinc-900 hover:underline"
+                                >
+                                  {item.name}
+                                </Link>
+                                {optionsLabel && (
+                                  <p className="mt-0.5 text-xs text-zinc-500">{optionsLabel}</p>
+                                )}
+                              </div>
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(item.productId, item.quantity - 1)}
-                                aria-label="Disminuir cantidad"
-                                className="px-2.5 py-1 text-zinc-600 hover:bg-zinc-100"
+                                onClick={() => removeItem(item.lineId)}
+                                aria-label={`Quitar ${item.name}`}
+                                className="text-zinc-400 hover:text-red-600 transition-colors"
                               >
-                                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                              <span className="px-3 text-xs font-medium tabular-nums">
-                                {item.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                                disabled={item.quantity >= item.stock}
-                                aria-label="Aumentar cantidad"
-                                className="px-2.5 py-1 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40"
-                              >
-                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
                               </button>
                             </div>
-                            <span className="text-sm font-semibold tabular-nums text-zinc-900">
-                              {formatCurrency(item.price * item.quantity, config.currency)}
-                            </span>
+                            <div className="flex items-center justify-between pt-2">
+                              <div className="inline-flex items-center rounded-md border border-zinc-200">
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(item.lineId, item.quantity - 1)}
+                                  aria-label="Disminuir cantidad"
+                                  className="px-2.5 py-1 text-zinc-600 hover:bg-zinc-100"
+                                >
+                                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                <span className="px-3 text-xs font-medium tabular-nums">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(item.lineId, item.quantity + 1)}
+                                  disabled={item.quantity >= item.stock}
+                                  aria-label="Aumentar cantidad"
+                                  className="px-2.5 py-1 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40"
+                                >
+                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                              <span className="text-sm font-semibold tabular-nums text-zinc-900">
+                                {formatCurrency(item.price * item.quantity, config.currency)}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      </motion.li>
-                    ))}
+                        </motion.li>
+                      );
+                    })}
                   </AnimatePresence>
                 </ul>
               )}
@@ -144,7 +159,7 @@ export function CartDrawer() {
                   </span>
                 </div>
                 <Link
-                  href="/checkout"
+                  href={checkoutHref}
                   onClick={closeCart}
                   className={`block w-full ${btnRadius} px-4 py-3 text-center text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity`}
                   style={{ backgroundColor: config.accentColor || '#2563EB' }}

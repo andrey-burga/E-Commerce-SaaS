@@ -9,6 +9,7 @@ import {
 import {
   adminOrderIdParamSchema,
   getAdminOrderDetail,
+  getAdminStoreStats,
   listAdminOrders,
   listAdminOrdersQuerySchema,
 } from '../controllers/adminOrderQuery.controller';
@@ -18,6 +19,7 @@ import { validateBody, validateParams, validateQuery } from '../middlewares/vali
 const adminOrderRouter = Router();
 adminOrderRouter.use(verifyToken, requireRole([Role.ADMIN, Role.SUPERADMIN]));
 
+adminOrderRouter.get('/stats', getAdminStoreStats);
 adminOrderRouter.get('/', validateQuery(listAdminOrdersQuerySchema), listAdminOrders);
 adminOrderRouter.get('/:id', validateParams(adminOrderIdParamSchema), getAdminOrderDetail);
 adminOrderRouter.patch(

@@ -1,21 +1,33 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Minus, Plus } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useStore } from '@/context/StoreContext';
 import { apiFetch, formatCurrency } from '@/lib/api';
+import {
+  COLOR_SWATCH_MAP,
+  isColorAttributeName,
+  normalizeVariantList,
+} from '@/lib/businessPresets';
+import { useStoreHref } from '@/lib/store-url';
 import { Product } from '@/types/store';
 import { ProductImage } from './ProductImage';
 
 export function ProductDetailView({ slug }: { slug: string }) {
   const { addItem } = useCart();
+  const { config } = useStore();
   const [product, setProduct] = useState<Product | null>(null);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [selectionError, setSelectionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const homeHref = useStoreHref('/');
 
   useEffect(() => {
     let active = true;
@@ -28,6 +40,9 @@ export function ProductDetailView({ slug }: { slug: string }) {
         setProduct(data);
         setActiveImageIdx(0);
         setQuantity(1);
+        setSelectedOptions({});
+        setSelectionError(null);
+        setFeedback(null);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -41,6 +56,13 @@ export function ProductDetailView({ slug }: { slug: string }) {
       active = false;
     };
   }, [slug]);
+
+  const variants = useMemo(() => normalizeVariantList(product?.variants), [product?.variants]);
+
+  const specEntries = useMemo(() => {
+    if (!product?.specs || typeof product.specs !== 'object') return [];
+    return Object.entries(product.specs).filter(([k, v]) => k.trim() && String(v).trim());
+  }, [product?.specs]);
 
   if (loading) {
     return (
@@ -57,7 +79,10 @@ export function ProductDetailView({ slug }: { slug: string }) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-16 text-center sm:px-6">
         <p className="text-base font-medium text-zinc-700">{error ?? 'Producto no disponible'}</p>
-        <Link href="/" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+        <Link
+          href={homeHref}
+          className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
+        >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Volver al catálogo
         </Link>
@@ -70,9 +95,25 @@ export function ProductDetailView({ slug }: { slug: string }) {
   const hasDiscount = compareAt !== null && compareAt > price;
   const outOfStock = product.stock <= 0;
 
+  function handleOptionSelect(attrName: string, option: string) {
+    setSelectedOptions((prev) => ({ ...prev, [attrName]: option }));
+    setSelectionError(null);
+    setFeedback(null);
+  }
+
   function handleAddToCart() {
     if (!product || outOfStock) return;
-    const result = addItem(product, quantity);
+    const missing = variants.filter((v) => !selectedOptions[v.name]);
+    if (missing.length > 0) {
+      setSelectionError(`Selecciona ${missing.map((m) => m.name).join(' y ')} para continuar.`);
+      return;
+    }
+
+    const result = addItem(
+      product,
+      quantity,
+      variants.length > 0 ? selectedOptions : undefined
+    );
     setFeedback(
       result.capped
         ? `Se ajustó al stock máximo disponible (${product.stock}).`
@@ -82,7 +123,10 @@ export function ProductDetailView({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <Link href="/" className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 hover:text-primary">
+      <Link
+        href={homeHref}
+        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 hover:text-primary"
+      >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Catálogo
       </Link>
@@ -121,11 +165,11 @@ export function ProductDetailView({ slug }: { slug: string }) {
             </h1>
             <div className="flex items-baseline gap-3 pt-2">
               <span className="text-2xl font-bold tabular-nums text-zinc-900">
-                {formatCurrency(price)}
+                {formatCurrency(price, config.currency)}
               </span>
               {hasDiscount && (
                 <span className="text-sm tabular-nums text-zinc-400 line-through">
-                  {formatCurrency(compareAt)}
+                  {formatCurrency(compareAt, config.currency)}
                 </span>
               )}
             </div>
@@ -135,6 +179,60 @@ export function ProductDetailView({ slug }: { slug: string }) {
             {product.description}
           </div>
 
+          {/* Interactive Variant Selectors */}
+          {variants.length > 0 && (
+            <div className="space-y-4 border-t border-zinc-100 pt-5">
+              {variants.map((attr) => {
+                const isColor = isColorAttributeName(attr.name);
+                const activeVal = selectedOptions[attr.name];
+
+                return (
+                  <div key={attr.name} className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-zinc-900">{attr.name}</span>
+                      {activeVal ? (
+                        <span className="font-medium text-zinc-600">{activeVal}</span>
+                      ) : (
+                        <span className="text-zinc-400">Elige una opción</span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {attr.options.map((opt) => {
+                        const selected = activeVal === opt;
+                        const swatchHex = isColor
+                          ? COLOR_SWATCH_MAP[opt.trim().toLowerCase()]
+                          : undefined;
+
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => handleOptionSelect(attr.name, opt)}
+                            className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                              selected
+                                ? 'border-zinc-900 bg-zinc-900 text-white shadow-xs'
+                                : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400'
+                            }`}
+                          >
+                            {swatchHex && (
+                              <span
+                                className="h-3.5 w-3.5 rounded-full border border-zinc-300 shrink-0"
+                                style={{ backgroundColor: swatchHex }}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{opt}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div className="space-y-4 border-t border-zinc-100 pt-5">
             <div className="flex items-center justify-between text-xs text-zinc-500">
               <span>Disponibilidad</span>
@@ -142,6 +240,12 @@ export function ProductDetailView({ slug }: { slug: string }) {
                 {outOfStock ? 'Agotado' : `${product.stock} unidades disponibles`}
               </span>
             </div>
+
+            {selectionError && (
+              <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                {selectionError}
+              </p>
+            )}
 
             {!outOfStock && (
               <div className="flex items-center gap-4">
@@ -188,8 +292,29 @@ export function ProductDetailView({ slug }: { slug: string }) {
               </button>
             )}
 
-            {feedback && <p className="text-xs font-medium text-secondary">{feedback}</p>}
+            {feedback && <p className="text-xs font-medium text-emerald-700">{feedback}</p>}
           </div>
+
+          {/* Technical Specifications Table */}
+          {specEntries.length > 0 && (
+            <div className="border-t border-zinc-100 pt-5 space-y-3">
+              <h2 className="text-xs font-semibold text-zinc-900">Especificaciones</h2>
+              <div className="overflow-hidden rounded-md border border-zinc-200">
+                <table className="w-full text-left text-xs">
+                  <tbody className="divide-y divide-zinc-100">
+                    {specEntries.map(([key, val]) => (
+                      <tr key={key}>
+                        <th className="w-2/5 bg-zinc-50 px-3.5 py-2.5 font-medium text-zinc-600">
+                          {key}
+                        </th>
+                        <td className="px-3.5 py-2.5 text-zinc-900">{String(val)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -19,6 +19,140 @@ export const listAdminOrdersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const getAdminStoreStats = asyncHandler(async (req: StoreRequest, res: Response) => {
+  const storeId = req.targetStoreId ?? req.store?.id;
+  if (!storeId) {
+    throw new AppError(400, 'ID de tienda requerido', 'STORE_ID_REQUIRED');
+  }
+
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
+
+  const [store, orders, products] = await Promise.all([
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { id: true, name: true, slug: true, currency: true },
+    }),
+    prisma.order.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        orderNumber: true,
+        guestInfo: true,
+        total: true,
+        paymentMethod: true,
+        paymentStatus: true,
+        orderStatus: true,
+        createdAt: true,
+        customer: { select: { id: true, fullName: true, email: true } },
+      },
+    }),
+    prisma.product.findMany({
+      where: { storeId, isActive: true },
+      select: { id: true, name: true, slug: true, stock: true, price: true },
+    }),
+  ]);
+
+  const monthlyApprovedOrders = orders.filter(
+    (o) =>
+      o.paymentStatus === PaymentStatus.APPROVED &&
+      new Date(o.createdAt).getTime() >= thirtyDaysAgo.getTime()
+  );
+  const monthlyRevenue = monthlyApprovedOrders.reduce((acc, o) => acc + Number(o.total), 0);
+
+  const allApprovedOrders = orders.filter((o) => o.paymentStatus === PaymentStatus.APPROVED);
+  const totalApprovedRevenue = allApprovedOrders.reduce((acc, o) => acc + Number(o.total), 0);
+  const averageOrderValue =
+    allApprovedOrders.length > 0 ? Math.round(totalApprovedRevenue / allApprovedOrders.length) : 0;
+
+  const pendingPaymentCount = orders.filter(
+    (o) =>
+      o.orderStatus !== OrderStatus.CANCELLED &&
+      (o.paymentStatus === PaymentStatus.PENDING || o.paymentStatus === PaymentStatus.PROOF_UPLOADED)
+  ).length;
+
+  const pendingShipmentCount = orders.filter(
+    (o) =>
+      o.paymentStatus === PaymentStatus.APPROVED &&
+      (o.orderStatus === OrderStatus.NEW || o.orderStatus === OrderStatus.PROCESSING)
+  ).length;
+
+  const pendingOrdersCount = orders.filter(
+    (o) =>
+      o.orderStatus !== OrderStatus.CANCELLED &&
+      o.orderStatus !== OrderStatus.DELIVERED &&
+      (o.paymentStatus === PaymentStatus.PENDING ||
+        o.paymentStatus === PaymentStatus.PROOF_UPLOADED ||
+        o.orderStatus === OrderStatus.NEW ||
+        o.orderStatus === OrderStatus.PROCESSING)
+  ).length;
+
+  const lowStockProducts = products
+    .filter((p) => p.stock <= 5)
+    .sort((a, b) => a.stock - b.stock)
+    .slice(0, 10)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      stock: p.stock,
+      price: Number(p.price),
+    }));
+
+  // 14-day series
+  const dayKeys: string[] = [];
+  const dailyMap = new Map<string, { date: string; label: string; revenue: number; orders: number }>();
+
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 86_400_000);
+    const key = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
+    dayKeys.push(key);
+    dailyMap.set(key, { date: key, label, revenue: 0, orders: 0 });
+  }
+
+  for (const o of orders) {
+    const key = new Date(o.createdAt).toISOString().slice(0, 10);
+    const bucket = dailyMap.get(key);
+    if (!bucket) continue;
+    bucket.orders += 1;
+    if (o.paymentStatus === PaymentStatus.APPROVED) {
+      bucket.revenue += Number(o.total);
+    }
+  }
+
+  const dailySeries = dayKeys.map((k) => dailyMap.get(k)!);
+
+  const attentionOrders = orders
+    .filter(
+      (o) =>
+        o.orderStatus !== OrderStatus.CANCELLED &&
+        (o.paymentStatus === PaymentStatus.PROOF_UPLOADED ||
+          o.paymentStatus === PaymentStatus.PENDING ||
+          o.orderStatus === OrderStatus.NEW)
+    )
+    .slice(0, 6);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      store,
+      monthlyRevenue,
+      monthlyOrdersCount: monthlyApprovedOrders.length,
+      totalOrdersCount: orders.length,
+      pendingOrdersCount,
+      pendingPaymentCount,
+      pendingShipmentCount,
+      averageOrderValue,
+      lowStockCount: lowStockProducts.length,
+      lowStockProducts,
+      dailySeries,
+      attentionOrders,
+    },
+  });
+});
+
 export const listAdminOrders = asyncHandler(async (req: StoreRequest, res: Response) => {
   const storeId = req.targetStoreId ?? req.store?.id;
   const { orderStatus, paymentStatus, paymentMethod, search, page, limit } =
@@ -56,6 +190,8 @@ export const listAdminOrders = asyncHandler(async (req: StoreRequest, res: Respo
         customerId: true,
         guestInfo: true,
         subtotal: true,
+        discountAmount: true,
+        couponCode: true,
         shippingCost: true,
         total: true,
         paymentMethod: true,
@@ -96,6 +232,8 @@ export const getAdminOrderDetail = asyncHandler(
         shippingZoneId: true,
         guestInfo: true,
         subtotal: true,
+        discountAmount: true,
+        couponCode: true,
         shippingCost: true,
         total: true,
         paymentMethod: true,
@@ -114,6 +252,7 @@ export const getAdminOrderDetail = asyncHandler(
             productId: true,
             quantity: true,
             unitPrice: true,
+            selectedOptions: true,
             product: { select: { id: true, name: true, slug: true, images: true } },
           },
         },

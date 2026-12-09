@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { validateCouponSchema, validatePublicCoupon } from '../controllers/coupon.controller';
 import { createOrder, createOrderSchema } from '../controllers/order.controller';
 import {
   getOrderById,
@@ -12,6 +13,13 @@ import { validateBody, validateParams } from '../middlewares/validate.middleware
 
 const orderRouter = Router();
 const orderLimiter = createRateLimiter(20, 15 * 60 * 1000);
+
+orderRouter.post(
+  '/validate-coupon',
+  orderLimiter,
+  validateBody(validateCouponSchema),
+  validatePublicCoupon
+);
 
 orderRouter.post(
   '/',

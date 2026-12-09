@@ -17,6 +17,7 @@ import {
   listAdminProducts,
   listPublicProducts,
   updateProduct,
+  updateProductStock,
 } from '../controllers/product.controller';
 import { requireRole, verifyToken } from '../middlewares/auth.middleware';
 import { validateBody, validateParams, validateQuery } from '../middlewares/validate.middleware';
@@ -26,6 +27,7 @@ import {
   productIdParamSchema,
   productSlugParamSchema,
   updateProductSchema,
+  updateProductStockSchema,
 } from '../utils/catalogSchemas';
 
 const catalogRouter = Router();
@@ -58,6 +60,13 @@ catalogRouter.put(
   validateParams(productIdParamSchema),
   validateBody(updateProductSchema),
   updateProduct
+);
+catalogRouter.patch(
+  '/products/:id/stock',
+  ...adminGuard,
+  validateParams(productIdParamSchema),
+  validateBody(updateProductStockSchema),
+  updateProductStock
 );
 catalogRouter.delete(
   '/products/:id',

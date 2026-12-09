@@ -6,6 +6,7 @@ import { ShoppingBag } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useStore } from '@/context/StoreContext';
 import { sanitizeHttpUrl } from '@/lib/api';
+import { useStoreHref } from '@/lib/store-url';
 
 const BTN_RADIUS_MAP: Record<string, string> = {
   sharp: 'rounded-none',
@@ -19,11 +20,16 @@ export function Navbar() {
   const logoUrl = sanitizeHttpUrl(config.logoUrl);
   const btnRadius = BTN_RADIUS_MAP[config.borderRadius ?? 'rounded'] ?? 'rounded-lg';
 
+  const homeHref = useStoreHref('/');
+  const catalogHref = useStoreHref('/');
+  const collectionHref = useStoreHref('/#productos');
+  const checkoutHref = useStoreHref('/checkout');
+
   return (
     <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
         <Link
-          href="/"
+          href={homeHref}
           className="flex items-center gap-2.5 whitespace-nowrap shrink-0 font-display text-lg font-bold tracking-tight"
           style={{ color: config.primaryColor || '#0F172A' }}
         >
@@ -47,19 +53,19 @@ export function Navbar() {
 
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-600">
           <Link
-            href="/"
+            href={catalogHref}
             className="whitespace-nowrap shrink-0 hover:text-zinc-950 transition-colors"
           >
             Catálogo
           </Link>
           <Link
-            href="/#productos"
+            href={collectionHref}
             className="whitespace-nowrap shrink-0 hover:text-zinc-950 transition-colors"
           >
             Colección
           </Link>
           <Link
-            href="/checkout"
+            href={checkoutHref}
             className="whitespace-nowrap shrink-0 hover:text-zinc-950 transition-colors"
           >
             Finalizar compra

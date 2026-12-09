@@ -9,6 +9,7 @@ import { adminOrderRouter } from './routes/adminOrder.routes';
 import { authRouter } from './routes/auth.routes';
 import { catalogRouter } from './routes/catalog.routes';
 import { configRouter } from './routes/config.routes';
+import { couponRouter } from './routes/coupon.routes';
 import { orderRouter } from './routes/order.routes';
 import { paymentRouter } from './routes/payment.routes';
 import { shippingRouter } from './routes/shipping.routes';
@@ -186,6 +187,7 @@ app.use('/api/shipping', resolveStore, shippingRouter);
 app.use('/api/orders', resolveStore, orderRouter);
 app.use('/api/payments', resolveStore, paymentRouter);
 app.use('/api/admin/orders', adminOrderRouter);
+app.use('/api/admin/coupons', couponRouter);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

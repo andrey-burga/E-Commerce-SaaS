@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, setActiveStoreId } from '@/lib/api';
 import { AuthUser } from '@/types/admin';
 
 interface LoginResponse {
@@ -31,12 +31,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     setUser(res.user);
     setToken(res.token);
+    if (res.user.role === 'ADMIN') {
+      setActiveStoreId(res.user.storeId ?? null);
+    }
     return res.user;
   }, []);
 
   const logout = useCallback(() => {
     setUser(null);
     setToken(null);
+    setActiveStoreId(null);
   }, []);
 
   const authFetch = useCallback(
